@@ -13,7 +13,7 @@
 | M0 Bootstrap | Selesai | Build/test lokal dan CI core, Android, Web, serta server berhasil |
 | M1 Core | Selesai | Parser, perhitungan, event/HLC, JSONL, merge deterministik; test JVM/JS lulus |
 | M2 Android offline | Selesai | Pemilik memverifikasi M2 selesai |
-| M2.5 Penyempurnaan UI Android | Selesai | Bahasa visual Eryzee Studio diterapkan lewat token bersama; seluruh layar M2 dan navigasi dipoles. Build Android, tes instrumentasi termasuk batas input→simpan 2 detik, build/typecheck web, dan cek sinkron token lulus |
+| M2.5 Penyempurnaan UI Android | Dibuka kembali | Polesan visual awal selesai; paritas komponen esensial Sphyx Studio pada shell, navigasi, kontrol, sheet, dan feedback aksi masih harus dipenuhi sebelum M3 |
 | M3 Rilis pribadi | Belum mulai | |
 | Pakai sendiri ≥ 2 minggu | Belum mulai | |
 | M4–M12 | Belum mulai | |
@@ -46,6 +46,7 @@
 
 ## Log perubahan status
 
+- 2026-12-07: Cakupan M2.5 diperluas sebagai gate sebelum M3. Acuan shell `CmsShell`; ponsel memakai Beranda, Pemasukan, Riwayat, Dompet + `More`; kedua pola bottom sheet dan toast in-app untuk mutasi data lokal masuk sub-roadmap. M2.5 dibuka kembali; belum ada perubahan kode.
 - 2026-12-07: M2.5 selesai. Palet, permukaan, radius, hierarki komponen, dan navigasi Android diselaraskan dengan Eryzee Studio; logika/data tidak berubah. Tes Android dan build/typecheck web lulus.
 - 2026-12-07: Pemilik memverifikasi M2 selesai. Ditambahkan M2.5 untuk penyempurnaan UI Android sebelum M3.
 - 2026-12-06: Audit M0 dijalankan. Core test, Android assembleDebug, Web build/typecheck, Go test/build/vet, dan sinkron design token berhasil; CI GitHub belum dijalankan.
