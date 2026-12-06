@@ -327,6 +327,7 @@ private fun EditTransactionDialog(
                     onValueChange = { amount = it.filter(Char::isDigit); invalid = false },
                     label = { Text(stringResource(R.string.amount_label)) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    visualTransformation = RupiahDigitGroupingTransformation,
                     isError = invalid,
                     singleLine = true,
                 )
@@ -430,6 +431,7 @@ internal fun WalletScreen(
                 onValueChange = { transferAmount = it.filter(Char::isDigit); formError = false },
                 label = { Text(stringResource(R.string.amount_label)) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                visualTransformation = RupiahDigitGroupingTransformation,
                 singleLine = true,
                 enabled = !busy,
                 isError = formError,
@@ -463,6 +465,7 @@ internal fun WalletScreen(
                 onValueChange = { countedAmount = it.filter(Char::isDigit); formError = false },
                 label = { Text(stringResource(R.string.cash_counted_amount)) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                visualTransformation = RupiahDigitGroupingTransformation,
                 singleLine = true,
                 enabled = !busy,
                 isError = formError,
@@ -584,6 +587,7 @@ internal fun SettingsScreen(
                 onValueChange = { allowance = it.filter(Char::isDigit); error = false },
                 label = { Text(stringResource(R.string.daily_allowance_label)) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                visualTransformation = RupiahDigitGroupingTransformation,
                 singleLine = true,
                 enabled = !busy,
                 isError = error,
@@ -616,6 +620,7 @@ internal fun SettingsScreen(
                     onValueChange = { carryCap = it.filter(Char::isDigit); error = false },
                     label = { Text(stringResource(R.string.carry_cap_label)) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    visualTransformation = RupiahDigitGroupingTransformation,
                     singleLine = true,
                     enabled = !busy,
                 )
@@ -677,6 +682,7 @@ internal fun SettingsScreen(
                 onValueChange = { fuelPrice = it.filter(Char::isDigit); error = false },
                 label = { Text(stringResource(R.string.fuel_price_label)) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                visualTransformation = RupiahDigitGroupingTransformation,
                 singleLine = true,
                 enabled = !busy,
             )

@@ -6,9 +6,12 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.text.AnnotatedString
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.eryzee.ruviia.ui.RupiahDigitGroupingTransformation
+import org.junit.Assert.assertEquals
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -89,5 +92,15 @@ class OfflineFlowsTest {
                 "saveAndRender=${savedAt - entryEnteredAt}ms)",
             durationMillis <= 2_000L,
         )
+    }
+
+    @Test
+    fun rupiahDigitGroupingFormatsDigitsAndPreservesCursorOffsets() {
+        val transformed = RupiahDigitGroupingTransformation.filter(AnnotatedString("1234567"))
+
+        assertEquals("1.234.567", transformed.text.text)
+        assertEquals(6, transformed.offsetMapping.originalToTransformed(4))
+        assertEquals(4, transformed.offsetMapping.transformedToOriginal(6))
+        assertEquals(7, transformed.offsetMapping.transformedToOriginal(9))
     }
 }
