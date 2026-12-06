@@ -1,6 +1,6 @@
 # Status Proyek — ruviia
 
-> Diperbarui oleh pengelola (atau disusun coordinator lalu ditempel ulang) setiap kali status berubah. File ini disimpan di repo dan di knowledge Project coordinator.
+> Diperbarui oleh Eryzee (atau disusun coordinator lalu ditempel ulang) setiap kali status berubah. File ini disimpan di repo dan di knowledge Project coordinator.
 
 **Terakhir diperbarui:** 2026-12-06
 
@@ -25,10 +25,10 @@
 | Q2 | Lisensi | Diputuskan | **Apache-2.0** untuk seluruh repo (ADR-013) |
 | Q3 | Mesin OCR Android | Terbuka (sebelum M7) | |
 | Q4 | Syarat layanan Drive API | Terbuka (sebelum M4) | |
-| Q5 | Pendaftaran Android Developer Console | Terbuka (sebelum M3) | Pengelola akan mendaftar |
+| Q5 | Pendaftaran Android Developer Console | Terbuka (sebelum M3) | Eryzee akan mendaftar |
 | Q6 | Cara login Google di web | Terbuka (saat M5) | |
 
-## Tugas manual pengelola
+## Tugas manual Eryzee
 
 - [x] Putuskan nama proyek & package name (Q1) — `ruviia` / `com.eryzee.ruviia` (ADR-015)
 - [x] Repo GitHub di-rename ke `geteryzee/ruviia` (public)

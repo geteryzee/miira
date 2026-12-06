@@ -2,8 +2,8 @@
 
 ## 1. Janji privasi
 
-1. Pengelola proyek **tidak menyimpan, menerima, atau melihat** data keuangan pengguna.
-2. Tidak ada akun buatan pengelola. Identitas untuk sync = akun Google milik pengguna.
+1. Eryzee proyek **tidak menyimpan, menerima, atau melihat** data keuangan pengguna.
+2. Tidak ada akun buatan Eryzee. Identitas untuk sync = akun Google milik pengguna.
 3. Tidak ada analytics, pelacak, iklan, atau crash reporter pihak ketiga.
 4. Semua fitur berjalan offline, kecuali sync dan cek update (opsional).
 
@@ -35,7 +35,7 @@ Tidak meminta: lokasi, kontak, SMS, kamera (screenshot dipilih lewat Share atau 
 
 | Ancaman | Mitigasi |
 |---|---|
-| Pengelola menyalahgunakan data | Pengelola tidak pernah menerima data (arsitektur local-first) |
+| Eryzee menyalahgunakan data | Eryzee tidak pernah menerima data (arsitektur local-first) |
 | JS web UI diganti untuk mencuri data | Open-source, build dari tag via CI, tanpa pihak ketiga, CSP ketat, opsi menjalankan web UI lokal dari zip rilis |
 | Akun Google pengguna dibobol | Di luar kendali aplikasi. Enkripsi passphrase opsional (Fase 3) membuat file Drive tidak terbaca |
 | HP hilang | Gunakan kunci layar perangkat. Kunci aplikasi (PIN/biometrik) dipertimbangkan di Fase 3 |

@@ -20,7 +20,7 @@ Status: **TERKUNCI** per 6 Desember 2026. Alasan setiap keputusan ada di `docs/D
         ▲ file statis saja (HTML/CSS/JS)
 ┌───────┴────────────────────────────┐   ┌───────── Opsional (Fase 3) ─────────┐
 │ server/ (Go): web UI server        │   │ server/ (Go): sync server pribadi   │
-│ di domain pengelola, tanpa data    │   │ untuk pengguna yang punya VPS       │
+│ di domain Eryzee, tanpa data       │   │ untuk pengguna yang punya VPS       │
 └────────────────────────────────────┘   └─────────────────────────────────────┘
 ```
 

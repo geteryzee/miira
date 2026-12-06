@@ -11,7 +11,7 @@ Saat ini distribusi **hanya lewat GitHub**: pengguna mengunduh dari Releases, at
 | `checksums.txt` | SHA-256 semua file |
 | Catatan rilis | Perubahan, perubahan format data (jika ada), tautan panduan |
 
-Semua artefak dibangun GitHub Actions dari tag `vX.Y.Z`, bukan dari laptop pengelola.
+Semua artefak dibangun GitHub Actions dari tag `vX.Y.Z`, bukan dari local dev server.
 
 ## 2. Kunci tanda tangan APK
 
@@ -24,7 +24,7 @@ Semua artefak dibangun GitHub Actions dari tag `vX.Y.Z`, bukan dari laptop penge
 
 Sejak 30 September 2026, aplikasi yang diinstal di perangkat Android bersertifikat di Indonesia harus terdaftar atas nama developer terverifikasi. Aplikasi tidak terdaftar hanya bisa dipasang lewat "advanced flow" yang lebih ribet, atau lewat ADB.
 
-Langkah pengelola:
+Langkah Eryzee:
 1. Daftar dan verifikasi identitas di Android Developer Console.
 2. Daftarkan package name aplikasi beserta sidik jari kunci rilis.
 3. Cek ulang ketentuan terbaru sebelum rilis publik: https://developer.android.com/developer-verification/guides
@@ -38,7 +38,7 @@ Build hasil kompilasi sendiri (kunci berbeda) tidak terdaftar. Orang yang build 
 
 ## 5. Web UI
 
-- Versi resmi di-host pengelola di domainnya, dilayani oleh `server/` (Go) dengan header keamanan.
+- Versi resmi di-host Eryzee di domainnya, dilayani oleh `server/` (Go) dengan header keamanan.
 - Web UI selalu versi terbaru. Karena itu format data wajib kompatibel ke belakang (`docs/SYNC-FORMAT.md` §7).
 
 ## 6. Build sendiri & OAuth client sendiri
