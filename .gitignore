@@ -1,0 +1,36 @@
+# === Lokal (aturan/skill agen/prompt, tidak di-commit) ===
+AGENTS.md
+**/AGENTS.md
+CLAUDE.md
+**/CLAUDE.md
+.claude/
+prompts/
+START-HERE.md
+
+# === Rahasia / konfigurasi lokal ===
+local.properties
+keystore.properties
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore
+
+# === Build / output ===
+.gradle/
+**/build/
+.kotlin/
+dist/
+node_modules/
+out/
+
+# === IDE / OS ===
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
+
+# === Log / sementara ===
+*.log
+*.tmp

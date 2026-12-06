@@ -1,0 +1,52 @@
+# Status Proyek — ruviia
+
+> Diperbarui oleh pengelola (atau disusun coordinator lalu ditempel ulang) setiap kali status berubah. File ini disimpan di repo dan di knowledge Project coordinator.
+
+**Terakhir diperbarui:** 2026-12-06
+
+## Milestone saat ini
+
+| Milestone | Status | Catatan |
+|---|---|---|
+| Setup paket dokumen & prompt | Selesai | Keputusan dikunci 2026-12-06 |
+| Rules & skills (Claude Code) | Belum mulai | `prompts/claude-code/01`, `02` |
+| M0 Bootstrap | Belum mulai | |
+| M1 Core | Belum mulai | |
+| M2 Android offline | Belum mulai | |
+| M3 Rilis pribadi | Belum mulai | |
+| Pakai sendiri ≥ 2 minggu | Belum mulai | |
+| M4–M12 | Belum mulai | |
+
+## Pertanyaan terbuka (PRD §11)
+
+| # | Topik | Status | Keputusan |
+|---|---|---|---|
+| Q1 | Nama aplikasi & package name | Diputuskan | Nama: **ruviia** (ADR-015, menggantikan ADR-012). Package name Android: **`com.eryzee.ruviia`** (ADR-015) |
+| Q2 | Lisensi | Diputuskan | **Apache-2.0** untuk seluruh repo (ADR-013) |
+| Q3 | Mesin OCR Android | Terbuka (sebelum M7) | |
+| Q4 | Syarat layanan Drive API | Terbuka (sebelum M4) | |
+| Q5 | Pendaftaran Android Developer Console | Terbuka (sebelum M3) | Pengelola akan mendaftar |
+| Q6 | Cara login Google di web | Terbuka (saat M5) | |
+
+## Tugas manual pengelola
+
+- [x] Putuskan nama proyek & package name (Q1) — `ruviia` / `com.eryzee.ruviia` (ADR-015)
+- [x] Repo GitHub di-rename ke `geteryzee/ruviia` (public)
+- [ ] Cek nama "ruviia" di pangkalan data merek DJKI
+- [ ] Buat keystore rilis + cadangan offline (sebelum M3)
+- [ ] Isi GitHub Actions secrets (sebelum M3)
+- [ ] Verifikasi di Android Developer Console + daftarkan package (sebelum M3)
+- [ ] Project Google Cloud + OAuth client Android (sebelum M4)
+- [ ] OAuth client Web untuk domain (sebelum M5)
+
+## Catatan & masalah terbuka
+
+- (kosong)
+
+## Log perubahan status
+
+- 2026-12-06: Dokumen awal, ADR-001–011, dan prompt dibuat.
+- 2026-12-06: Nama aplikasi & proyek ditetapkan: ruviia (ADR-012).
+- 2026-12-06: Lisensi diputuskan: Apache-2.0 untuk seluruh repo (ADR-013, Q2).
+- 2026-12-06: Package name Android diputuskan: `com.eryzee.ruviia` (ADR-014, Q1 selesai). Repo dijadikan public.
+- 2026-12-06: Nama proyek diganti ke `ruviia` (lowercase) dan package name ke `com.eryzee.ruviia` (ADR-015, menggantikan ADR-012/014). History git ditulis ulang; repo di-rename ke `geteryzee/ruviia`.
