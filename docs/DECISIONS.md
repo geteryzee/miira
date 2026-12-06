@@ -4,7 +4,7 @@ Setiap keputusan yang mengubah arah proyek dicatat di sini. Format: konteks → 
 
 ---
 
-## ADR-001 — Fokus produk: pengeluaran harian pribadi, anti-malas
+## ADR-001 — Fokus produk: pengeluaran harian pribadi
 **Status:** Terkunci (2026-12-06)
 **Konteks:** Beberapa ide dieksplorasi lebih dulu (monitor tender, pemindai lisensi font, pustaka CMF, sinkron clipboard). Ide-ide itu terasa terlalu segmented atau korporat, atau sudah punya banyak alternatif gratis (clipboard: PairDrop, RealtimeClipboard, dll.).
 **Keputusan:** Pencatat pengeluaran harian pribadi. Diferensiasinya: input super cepat berbahasa Indonesia, angka "sisa jatah hari ini", dukungan tunai, bensin tanpa odometer, dan konteks e-wallet Indonesia.
@@ -12,8 +12,8 @@ Setiap keputusan yang mengubah arah proyek dicatat di sini. Format: konteks → 
 
 ## ADR-002 — Local-first, data milik pengguna
 **Status:** Terkunci
-**Keputusan:** Data disimpan di perangkat pengguna dan disinkronkan lewat penyimpanan milik pengguna. Pengelola tidak menyimpan data siapa pun dan tidak menyediakan akun.
-**Alternatif ditolak:** Web app dengan server pusat (pengelola memegang data, atau pengguna harus bisa deploy).
+**Keputusan:** Data disimpan di perangkat pengguna dan disinkronkan lewat penyimpanan milik pengguna. Eryzee tidak menyimpan data siapa pun dan tidak menyediakan akun.
+**Alternatif ditolak:** Web app dengan server pusat (Eryzee memegang data, atau pengguna harus bisa deploy).
 
 ## ADR-003 — Sync lewat Google Drive pengguna, izin `drive.file`
 **Status:** Terkunci
@@ -21,9 +21,9 @@ Setiap keputusan yang mengubah arah proyek dicatat di sini. Format: konteks → 
 **Alternatif ditolak:** `drive.appdata` (folder tersembunyi, kurang transparan bagi pengguna); izin `drive` penuh (restricted, butuh audit keamanan, dan melanggar prinsip akses minimum).
 **Catatan:** Syarat layanan Drive API dibaca ulang sebelum mengerjakan sync (PRD Q4).
 
-## ADR-004 — Web UI statis di domain pengelola, tanpa data
+## ADR-004 — Web UI statis di domain Eryzee, tanpa data
 **Status:** Terkunci
-**Keputusan:** Pengelola meng-host file statis. Browser login Google dan berbicara langsung ke Drive pengguna. Tanpa script pihak ketiga, dengan CSP ketat. Web UI juga dirilis sebagai zip untuk self-host atau dijalankan lokal.
+**Keputusan:** Eryzee meng-host file statis. Browser login Google dan berbicara langsung ke Drive pengguna. Tanpa script pihak ketiga, dengan CSP ketat. Web UI juga dirilis sebagai zip untuk self-host atau dijalankan lokal.
 **Konsekuensi:** Pengguna tetap harus percaya pada JS yang dikirim. Mitigasinya: kode open-source, build dari tag rilis, tanpa pihak ketiga, dan opsi menjalankan lokal.
 **Terbuka:** cara login Google di web (PRD Q6). Bila library Google Identity Services dipakai, itu dicatat sebagai satu-satunya pengecualian script pihak ketiga lewat ADR baru.
 
@@ -35,7 +35,7 @@ Setiap keputusan yang mengubah arah proyek dicatat di sini. Format: konteks → 
 - *Flutter:* menggambar UI sendiri, bukan native. Web berbasis canvas.
 - *Electron:* tidak mendukung mobile.
 - *Inti di Rust (UniFFI + WASM):* WASM-nya paling kecil, tapi menambah bahasa ketiga. Dipertimbangkan ulang hanya bila load pertama web UI menjadi masalah nyata.
-- *Inti di Go:* butuh jembatan di setiap platform (gomobile ditolak pengelola; JNI manual lebih berat), dan WASM Go berukuran beberapa MB.
+- *Inti di Go:* butuh jembatan di setiap platform (gomobile ditolak Eryzee; JNI manual lebih berat), dan WASM Go berukuran beberapa MB.
 - *Compose Multiplatform untuk web:* masih Beta. Web UI tetap TypeScript.
 
 ## ADR-006 — Go untuk server saja
@@ -50,7 +50,7 @@ Setiap keputusan yang mengubah arah proyek dicatat di sini. Format: konteks → 
 
 ## ADR-008 — Distribusi hanya lewat GitHub (saat ini)
 **Status:** Terkunci
-**Keputusan:** APK dan zip web UI dirilis di GitHub Releases, dibangun oleh GitHub Actions dari tag. APK ditandatangani kunci tetap. Pengelola mendaftar sebagai developer terverifikasi di Android Developer Console, karena aturan verifikasi developer Android sudah berlaku di Indonesia sejak 30 September 2026. Update dianjurkan lewat Obtainium.
+**Keputusan:** APK dan zip web UI dirilis di GitHub Releases, dibangun oleh GitHub Actions dari tag. APK ditandatangani kunci tetap. Eryzee mendaftar sebagai developer terverifikasi di Android Developer Console, karena aturan verifikasi developer Android sudah berlaku di Indonesia sejak 30 September 2026. Update dianjurkan lewat Obtainium.
 **Konsekuensi:** Pengguna iOS memakai web UI. Orang yang build sendiri perlu membuat OAuth client sendiri (lihat `docs/DISTRIBUTION.md`).
 
 ## ADR-009 — Prinsip latency
@@ -68,14 +68,14 @@ Setiap keputusan yang mengubah arah proyek dicatat di sini. Format: konteks → 
 ## ADR-012 — Nama aplikasi dan proyek: ruviia
 **Status:** Digantikan oleh ADR-015 (2026-12-06)
 **Keputusan:** Nama aplikasi dan proyek adalah **ruviia** (lowercase). Berlaku untuk nama aplikasi/proyek, nama folder Drive (`/ruviia/`), nama artefak rilis (`ruviia-vX.Y.Z.apk`), dan nama repo. Nama kerja awal "Dompet Harian" sudah tidak dipakai.
-**Catatan:** Keputusan ini diperbarui oleh ADR-015 (ganti nama proyek ke `ruviia`, semua lowercase) atas permintaan pengelola sebelum rilis publik. Cek ketersediaan nama/ merek tetap jadi tugas manual pengelola.
+**Catatan:** Keputusan ini diperbarui oleh ADR-015 (ganti nama proyek ke `ruviia`, semua lowercase) atas permintaan Eryzee sebelum rilis publik. Cek ketersediaan nama/ merek tetap jadi tugas manual Eryzee.
 
 ## ADR-013 — Lisensi: Apache-2.0 untuk seluruh repo
 **Status:** Terkunci (2026-12-06)
-**Konteks:** Q2 (PRD §11) membutuhkan keputusan lisensi sebelum repo publik. ruviia adalah proyek open-source (ADR-002, ADR-008) yang akan menerima kontribusi dan didistribusikan sebagai APK/zip/web. Pengelola menginginkan lisensi yang mengizinkan penggunaan, modifikasi, dan distribusi ulang termasuk dalam bentuk sumber tertutup, selama atribusi tetap ada.
+**Konteks:** Q2 (PRD §11) membutuhkan keputusan lisensi sebelum repo publik. ruviia adalah proyek open-source (ADR-002, ADR-008) yang akan menerima kontribusi dan didistribusikan sebagai APK/zip/web. Eryzee menginginkan lisensi yang mengizinkan penggunaan, modifikasi, dan distribusi ulang termasuk dalam bentuk sumber tertutup, selama atribusi tetap ada.
 **Keputusan:** Seluruh repo (kode `core/`, `android/`, `web/`, `server/`, `design/`, dokumentasi `docs/`, dan file root) dilisensikan di bawah **Apache License 2.0**. File kanonis: `LICENSE` di root. README mencantumkan lisensi dan pointer ke ADR ini.
 **Alternatif ditolak:**
-- *GPL-3.0-or-later (default) + AGPL-3.0-or-later (server):* copyleft kuat; turunan yang dibagikan/jasa jaringan (AGPL) wajib tetap open source. Tidak dipilih karena pengelola ingin mengizinkan fork/redistribusi sumber tertutup dengan atribusi.
+- *GPL-3.0-or-later (default) + AGPL-3.0-or-later (server):* copyleft kuat; turunan yang dibagikan/jasa jaringan (AGPL) wajib tetap open source. Tidak dipilih karena Eryzee ingin mengizinkan fork/redistribusi sumber tertutup dengan atribusi.
 - *MIT / BSD / ISC:* permisif dan sederhana, tetapi tidak menyertakan *patent grant* eksplisit. Apache-2.0 dipilih karena tetap permisif (atribusi saja) sekaligus memberi perlindungan paten yang lebih jelas.
 - *Pemisahan lisensi kode vs dokumentasi (mis. CC BY-SA untuk docs):* menambah kerumitan; untuk saat ini satu lisensi Apache-2.0 untuk seluruh repo lebih sederhana.
 **Konsekuensi:** Pihak lain boleh memakai, memodifikasi, dan merilis ulang (termasuk komersial/sumber tertutup) dengan syarat menyertakan NOTICE/lisensi dan menyatakan perubahan. Dependency baru harus punya lisensi yang kompatibel dengan Apache-2.0 (dicatat saat menambah dependency, sesuai AGENTS). Kontribusi ke repo ini mengikuti lisensi repo kecuali dinyatakan lain.
@@ -84,12 +84,12 @@ Setiap keputusan yang mengubah arah proyek dicatat di sini. Format: konteks → 
 **Status:** Digantikan oleh ADR-015 (2026-12-06)
 **Konteks:** Q1 (PRD §11) menyisakan package name Android setelah nama aplikasi diputuskan (ADR-012/015).
 **Keputusan:** Package name Android adalah **`com.eryzee.ruviia`**.
-**Alternatif ditolak:** Namespace berbasis domain terbalik yang tidak dikendalikan pengelola, atau nama placeholder. Dipilih namespace `com.eryzee.*` karena konsisten dengan identitas pengelola (`geteryzee`/Eryzee).
+**Alternatif ditolak:** Namespace berbasis domain terbalik yang tidak dikendalikan Eryzee, atau nama placeholder. Dipilih namespace `com.eryzee.*` karena konsisten dengan identitas Eryzee (`geteryzee`/Eryzee).
 **Konsekuensi:** Semua konfigurasi Android (Gradle `applicationId`/`namespace`, package Kotlin, manifest) wajib memakai `com.eryzee.ruviia`. Perubahan setelah rilis publik tidak didukung.
 
 ## ADR-015 — Ganti nama proyek ke `ruviia` (lowercase)
 **Status:** Terkunci (2026-12-06)
-**Konteks:** Setelah ADR-012/014, pengelola menemukan nama sebelumnya sudah banyak dipakai dan memutuskan mengganti nama proyek sebelum rilis publik. Repo GitHub juga akan diganti namanya.
+**Konteks:** Setelah ADR-012/014, Eryzee menemukan nama sebelumnya sudah banyak dipakai dan memutuskan mengganti nama proyek sebelum rilis publik. Repo GitHub juga akan diganti namanya.
 **Keputusan:** Nama aplikasi/proyek adalah **`ruviia`** (semua lowercase). Nama folder Drive `/ruviia/`, artefak rilis `ruviia-vX.Y.Z.apk` / `web-ui-vX.Y.Z.zip`, dan package name Android **`com.eryzee.ruviia`**. ADR ini menggantikan ADR-012 dan ADR-014.
-**Alternatif ditolak:** Mempertahankan nama sebelumnya (bentrok pemakaian). Memakai huruf kapital campuran (tidak dipilih; pengelola memilih lowercase).
+**Alternatif ditolak:** Mempertahankan nama sebelumnya (bentrok pemakaian). Memakai huruf kapital campuran (tidak dipilih; Eryzee memilih lowercase).
 **Konsekuensi:** Seluruh dokumen/kode/config harus memakai `ruviia`/`com.eryzee.ruviia`. History git ditulis ulang agar bersih dari nama lama, dan repo GitHub di-rename. Karena belum ada rilis publik, tidak ada kewajiban kompatibilitas nama lama.
