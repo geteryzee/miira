@@ -1,0 +1,24 @@
+{
+  "name": "ruviia-web",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "packageManager": "pnpm@12.15.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "core:build": "cd .. && ./gradlew :core:jsProductionLibraryDistribution",
+    "dev": "pnpm core:build && vite",
+    "build": "pnpm core:build && tsc --noEmit && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@ruviia/core": "link:../core/build/dist/js/productionLibrary",
+    "preact": "11.3.0"
+  },
+  "devDependencies": {
+    "typescript": "7.0.2",
+    "vite": "8.4.1"
+  }
+}
