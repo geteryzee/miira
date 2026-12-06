@@ -121,3 +121,10 @@ Setiap keputusan yang mengubah arah proyek dicatat di sini. Format: konteks → 
 **Keputusan:** Pertahankan kategori harian Makan, Jajan, Transport, Bensin, dan Parkir; pindahkan kata kunci `kopi` dari Makan ke kategori Kopi yang juga termasuk jatah harian. Tambahkan Produk Digital, Langganan & Subskripsi, dan Lain-lain sebagai kategori yang tidak masuk jatah harian secara default.
 **Alternatif ditolak:** Menghapus Transport (akan mengubah pilihan kategori transaksi lama); menggabungkan kopi ke Makan (tidak memberi pilihan kategori terpisah); memasukkan kategori non-harian ke jatah harian secara default.
 **Konsekuensi:** Tebakan kata kunci dapat memilih kategori baru, tetapi kategori tidak mengubah bentuk event atau aturan merge. Pengguna tetap dapat mengoreksi tebakan kategori saat mencatat transaksi.
+
+## ADR-020 — Pengeditan kategori
+**Status:** Terkunci (2026-12-06)
+**Konteks:** Kata kunci bawaan belum tentu sesuai dengan istilah yang dipakai setiap pengguna, dan kategori yang namanya diubah harus tetap cocok dengan transaksi historis.
+**Keputusan:** Pengguna dapat mengubah nama, kata kunci, dan status jatah harian kategori bawaan maupun kategori buatan sendiri. Saat kategori diubah, ID-nya tetap; penambahan kategori tetap tersedia. Penghapusan kategori tidak termasuk cakupan ini.
+**Alternatif ditolak:** Membuat ID baru ketika nama berubah (transaksi lama menjadi terpisah dari nama kategori yang baru); hanya mengizinkan kategori tambahan (kategori bawaan tetap tidak dapat dipersonalisasi).
+**Konsekuensi:** Perubahan disimpan melalui event `category.upserted` yang sudah ada, sehingga format sync tidak berubah. Semua transaksi yang memakai ID tersebut mengikuti nama dan aturan kategori terbaru.

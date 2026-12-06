@@ -49,6 +49,7 @@ Asumsi: mayoritas pengguna memakai Android dan punya akun Google. Pengguna iPhon
 - Parser nominal Indonesia: `rb`, `ribu`, `k`, `jt`, `juta`, desimal koma (`1,5jt`), pemisah ribuan titik (`15.000`). Aturan lengkap di `docs/ARCHITECTURE.md` §5.
 - Kategori ditebak dari kata kunci, dan bisa dikoreksi dengan satu tap.
 - Kategori bawaan: Makan, Jajan, Transport, Bensin, Parkir, Kopi, Produk Digital, Langganan & Subskripsi, dan Lain-lain.
+- Dari Pengaturan, pengguna dapat mengubah nama, kata kunci, dan status jatah harian kategori bawaan maupun kategori buatan sendiri. Perubahan nama mempertahankan ID kategori agar transaksi lama tetap tertaut.
 - Akun sumber dana: default `tunai`, bisa diganti (mis. `gopay`, `bca`).
 - Kriteria terima: dari membuka aplikasi sampai transaksi tersimpan ≤ 2 detik pada input umum.
 

@@ -21,6 +21,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.eryzee.ruviia.core.AccountDefinition
 import com.eryzee.ruviia.core.AccountKind
+import com.eryzee.ruviia.core.CategoryDefinition
 import com.eryzee.ruviia.core.SettingValue
 import com.eryzee.ruviia.core.TransactionKind
 import com.eryzee.ruviia.core.TransactionSource
@@ -421,6 +422,25 @@ class OfflineFlowsTest {
         composeRule.waitUntil(timeoutMillis = 2_000L) {
             composeRule.onAllNodesWithText("barang-unik").fetchSemanticsNodes().isNotEmpty()
         }
+    }
+
+    @Test
+    fun categoryDefinitionCanBeUpdatedWithoutChangingItsId() {
+        scenario.close()
+        val repository = OfflineLedgerRepository(InstrumentationRegistry.getInstrumentation().targetContext)
+        try {
+            repository.upsertCategory(
+                CategoryDefinition("makan", "Makan pagi", listOf("sarapan", "breakfast"), daily = false),
+            )
+            val category = repository.snapshot().state.categories["makan"]
+            assertEquals("makan", category?.id)
+            assertEquals("Makan pagi", category?.name)
+            assertEquals(listOf("sarapan", "breakfast"), category?.keywords)
+            assertEquals(false, category?.daily)
+        } finally {
+            repository.close()
+        }
+        scenario = ActivityScenario.launch(MainActivity::class.java)
     }
 
     private fun scrollWalletToBottom() {

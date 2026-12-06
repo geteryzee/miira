@@ -99,10 +99,11 @@
     <string name="carry_capped">Dibatasi</string>
     <string name="carry_cap_label">Batas carry absolut (rupiah)</string>
     <string name="category_settings_title">Kategori dan kata kunci</string>
-    <string name="category_name_label">Nama kategori baru</string>
+    <string name="category_name_label">Nama kategori</string>
     <string name="category_keywords_label">Kata kunci, pisahkan dengan koma</string>
     <string name="category_daily">Masuk hitungan jatah harian</string>
     <string name="add_category">Tambah kategori</string>
+    <string name="save_category">Simpan kategori</string>
     <string name="fuel_price_settings_title">Riwayat harga bensin</string>
     <string name="fuel_price_label">Harga per liter (rupiah)</string>
     <string name="effective_date_label">Berlaku sejak (YYYY-MM-DD)</string>

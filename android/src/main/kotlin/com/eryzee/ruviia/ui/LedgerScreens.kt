@@ -989,6 +989,8 @@ internal fun SettingsScreen(
     var categoryName by remember { mutableStateOf("") }
     var keywords by remember { mutableStateOf("") }
     var categoryDaily by remember { mutableStateOf(true) }
+    var editingCategoryId by remember { mutableStateOf<String?>(null) }
+    var categoryError by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf(false) }
     val carryPolicy = (state.settings["allowance.carryPolicy"] as? SettingValue.Text)?.value ?: "enabled"
     val prices = state.fuelPrices().sortedByDescending { it.effectiveFrom }
@@ -1058,41 +1060,90 @@ internal fun SettingsScreen(
             HorizontalDivider(modifier = Modifier.padding(vertical = Tokens.Spacing.sm))
             Text(stringResource(R.string.category_settings_title), style = MaterialTheme.typography.titleMedium)
             categories.forEach { category ->
-                Text("${category.name}: ${category.keywords.joinToString()}")
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(Tokens.Spacing.xs),
+                    ) {
+                        Text(category.name)
+                        Text(category.keywords.joinToString())
+                    }
+                    TextButton(
+                        onClick = {
+                            editingCategoryId = category.id
+                            categoryName = category.name
+                            keywords = category.keywords.joinToString(", ")
+                            categoryDaily = category.daily
+                            categoryError = false
+                        },
+                        enabled = !busy,
+                    ) { Text(stringResource(R.string.edit_action)) }
+                }
             }
             OutlinedTextField(
                 value = categoryName,
-                onValueChange = { categoryName = it; error = false },
+                onValueChange = { categoryName = it; categoryError = false },
                 label = { Text(stringResource(R.string.category_name_label)) },
                 singleLine = true,
                 enabled = !busy,
             )
             OutlinedTextField(
                 value = keywords,
-                onValueChange = { keywords = it },
+                onValueChange = { keywords = it; categoryError = false },
                 label = { Text(stringResource(R.string.category_keywords_label)) },
                 singleLine = true,
                 enabled = !busy,
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(checked = categoryDaily, onCheckedChange = { categoryDaily = it }, enabled = !busy)
+                Checkbox(
+                    checked = categoryDaily,
+                    onCheckedChange = { categoryDaily = it; categoryError = false },
+                    enabled = !busy,
+                )
                 Text(stringResource(R.string.category_daily))
             }
             Button(
                 onClick = {
                     val name = categoryName.trim()
                     val terms = keywords.split(',').map(String::trim).filter(String::isNotEmpty).distinct()
-                    val id = name.lowercase(Locale.ROOT).replace(Regex("""[^a-z0-9]+"""), "-").trim('-')
-                    if (id.isEmpty() || terms.isEmpty()) {
-                        error = true
+                    val editingId = editingCategoryId
+                    val id = editingId
+                        ?: name.lowercase(Locale.ROOT).replace(Regex("""[^a-z0-9]+"""), "-").trim('-')
+                    val duplicateId = categories.any { it.id == id && it.id != editingId }
+                    if (name.isEmpty() || id.isEmpty() || terms.isEmpty() || duplicateId) {
+                        categoryError = true
                     } else {
                         onCategory(CategoryDefinition(id, name, terms, categoryDaily))
                         categoryName = ""
                         keywords = ""
+                        categoryDaily = true
+                        editingCategoryId = null
+                        categoryError = false
                     }
                 },
                 enabled = !busy,
-            ) { Text(stringResource(R.string.add_category)) }
+            ) {
+                Text(
+                    stringResource(
+                        if (editingCategoryId == null) R.string.add_category else R.string.save_category,
+                    ),
+                )
+            }
+            if (editingCategoryId != null) {
+                TextButton(
+                    onClick = {
+                        categoryName = ""
+                        keywords = ""
+                        categoryDaily = true
+                        editingCategoryId = null
+                        categoryError = false
+                    },
+                    enabled = !busy,
+                ) { Text(stringResource(R.string.cancel_action)) }
+            }
+            if (categoryError) {
+                Text(stringResource(R.string.invalid_form), color = MaterialTheme.colorScheme.error)
+            }
         }
         item {
             HorizontalDivider(modifier = Modifier.padding(vertical = Tokens.Spacing.sm))
