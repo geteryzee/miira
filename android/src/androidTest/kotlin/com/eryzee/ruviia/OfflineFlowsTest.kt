@@ -21,6 +21,9 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.eryzee.ruviia.core.AccountDefinition
 import com.eryzee.ruviia.core.AccountKind
 import com.eryzee.ruviia.core.SettingValue
+import com.eryzee.ruviia.core.TransactionKind
+import com.eryzee.ruviia.core.calculateAccountBalance
+import com.eryzee.ruviia.core.calculateDailySpend
 import com.eryzee.ruviia.data.OfflineLedgerRepository
 import com.eryzee.ruviia.ui.RupiahDigitGroupingTransformation
 import org.junit.Assert.assertEquals
@@ -173,6 +176,76 @@ class OfflineFlowsTest {
             val state = repository.snapshot().state
             assertEquals("tunai", (state.settings["account.default"] as SettingValue.Text).value)
             assertTrue("bank-mandiri" !in state.accounts)
+        } finally {
+            repository.close()
+        }
+    }
+
+    @Test
+    fun transfersRequireRegisteredAccountsAndResolveEwalletAliases() {
+        val repository = OfflineLedgerRepository(InstrumentationRegistry.getInstrumentation().targetContext)
+        try {
+            assertTrue(runCatching {
+                repository.createTransfer("tunai", "gopay", 25_000L, "Top up")
+            }.isFailure)
+            assertTrue(repository.snapshot().events.isEmpty())
+
+            repository.upsertAccount(
+                AccountDefinition("gopay-wallet", "GoPay", AccountKind.EWALLET, listOf("gopay")),
+            )
+            repository.createTransfer(" Tunai ", "GoPay", 25_000L, "Top up")
+            repository.createTransfer("tunai", "gopay", 1_000L, "Top up alias")
+
+            val state = repository.snapshot().state
+            assertEquals(2, state.transfers.size)
+            assertTrue(state.transfers.values.all { it.from == "tunai" && it.to == "gopay-wallet" })
+            assertEquals(
+                26_000L,
+                calculateAccountBalance(
+                    "gopay-wallet",
+                    state.transactions.values,
+                    state.transfers.values,
+                ),
+            )
+            assertEquals(
+                0L,
+                calculateDailySpend("2026-12-06", state.transactions.values, setOf("jajan")),
+            )
+        } finally {
+            repository.close()
+        }
+    }
+
+    @Test
+    fun thirdPartyEwalletAndStoredValueCardTopUpsAreOrdinaryExpenses() {
+        val repository = OfflineLedgerRepository(InstrumentationRegistry.getInstrumentation().targetContext)
+        try {
+            assertTrue(runCatching {
+                repository.createTransfer("tunai", "friend-gopay", 25_000L, "Top up teman")
+            }.isFailure)
+
+            repository.addQuickEntry(
+                amount = 25_000L,
+                account = "tunai",
+                category = "jajan",
+                note = "Top up GoPay teman",
+                tags = emptyList(),
+                fuel = null,
+            )
+            repository.addQuickEntry(
+                amount = 50_000L,
+                account = "tunai",
+                category = "jajan",
+                note = "Top up Flazz",
+                tags = emptyList(),
+                fuel = null,
+            )
+
+            val state = repository.snapshot().state
+            assertEquals(2, state.transactions.size)
+            assertTrue(state.transactions.values.all { it.kind == TransactionKind.EXPENSE })
+            assertTrue(state.transfers.isEmpty())
+            assertTrue(state.accounts.isEmpty())
         } finally {
             repository.close()
         }

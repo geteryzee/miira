@@ -59,6 +59,8 @@ Asumsi: mayoritas pengguna memakai Android dan punya akun Google. Pengguna iPhon
 
 **F3. Dompet tunai + hitung ulang isi dompet**
 - Tarik tunai dicatat sebagai **transfer** (rekening → tunai), bukan pengeluaran.
+- Transfer hanya memakai akun yang terdaftar di Dompet (akun tunai bawaan tetap tersedia); ID, nama, atau alias akun dikenali.
+- Top-up e-wallet milik sendiri dicatat sebagai transfer ke akun e-wallet terdaftar, bukan pengeluaran. Top-up e-wallet orang lain dan kartu uang elektronik (mis. Flazz, e-money, Brizzi, e-toll) dicatat sebagai satu pengeluaran; saldo kartu tidak dilacak.
 - "Hitung ulang dompet": pengguna mengetik jumlah uang tunai saat ini. Selisih dengan saldo tercatat otomatis dicatat sebagai transaksi kategori **tunai tak tercatat**.
 - Pengingat opsional (mis. tiap malam) untuk hitung ulang.
 

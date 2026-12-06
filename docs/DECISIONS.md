@@ -93,3 +93,10 @@ Setiap keputusan yang mengubah arah proyek dicatat di sini. Format: konteks → 
 **Keputusan:** Nama aplikasi/proyek adalah **`ruviia`** (semua lowercase). Nama folder Drive `/ruviia/`, artefak rilis `ruviia-vX.Y.Z.apk` / `web-ui-vX.Y.Z.zip`, dan package name Android **`com.eryzee.ruviia`**. ADR ini menggantikan ADR-012 dan ADR-014.
 **Alternatif ditolak:** Mempertahankan nama sebelumnya (bentrok pemakaian). Memakai huruf kapital campuran (tidak dipilih; Eryzee memilih lowercase).
 **Konsekuensi:** Seluruh dokumen/kode/config harus memakai `ruviia`/`com.eryzee.ruviia`. History git ditulis ulang agar bersih dari nama lama, dan repo GitHub di-rename. Karena belum ada rilis publik, tidak ada kewajiban kompatibilitas nama lama.
+
+## ADR-016 — Aturan pencatatan top-up
+**Status:** Terkunci (2026-12-06)
+**Konteks:** Top-up e-wallet dan kartu uang elektronik dapat merupakan pemindahan saldo milik sendiri atau pembayaran kepada pihak lain. Mencatat semuanya dengan cara yang sama akan membuat saldo akun atau total pengeluaran tidak akurat.
+**Keputusan:** Top-up ke e-wallet milik sendiri dicatat sebagai transfer ke akun e-wallet yang sudah terdaftar. Top-up ke e-wallet orang lain dicatat sebagai satu pengeluaran biasa dari akun sumber. Top-up kartu uang elektronik seperti Flazz, e-money, Brizzi, dan e-toll juga dicatat sebagai satu pengeluaran biasa; saldo kartu tidak dilacak. Transfer hanya boleh memakai akun terdaftar (akun tunai bawaan tetap tersedia), dan input ID/nama/alias disimpan sebagai ID akun kanonis.
+**Alternatif ditolak:** Mencatat seluruh top-up sebagai pengeluaran (top-up e-wallet sendiri akan dihitung ganda ketika pembelian berikutnya dicatat); melacak saldo kartu uang elektronik (menambah akun dan kompleksitas yang tidak dibutuhkan).
+**Konsekuensi:** Transfer ke e-wallet sendiri tidak menambah pengeluaran harian; pembelian berikutnya dicatat sebagai pengeluaran dari e-wallet. Top-up ke orang lain atau kartu uang elektronik memakai alur pengeluaran biasa. Tidak ada jenis event sync baru: aturan memakai event transfer dan transaksi yang sudah ada.

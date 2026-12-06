@@ -138,6 +138,12 @@ class OfflineLedgerRepository(context: Context) : SQLiteOpenHelper(
 
     @Synchronized
     fun createTransfer(from: String, to: String, amount: Long, note: String?) {
+        val state = snapshot().state
+        val sourceAccount = resolveTransferAccount(from, "sumber", state)
+        val destinationAccount = resolveTransferAccount(to, "tujuan", state)
+        require(sourceAccount != destinationAccount) {
+            "Akun sumber dan tujuan transfer harus berbeda."
+        }
         val context = nextContext()
         append(
             SyncEventFactory.transferCreated(
@@ -146,8 +152,8 @@ class OfflineLedgerRepository(context: Context) : SQLiteOpenHelper(
                 context.sequence,
                 context.clock,
                 ulid.next(),
-                from,
-                to,
+                sourceAccount,
+                destinationAccount,
                 amount,
                 nowWithOffset(),
                 note,
@@ -378,6 +384,32 @@ class OfflineLedgerRepository(context: Context) : SQLiteOpenHelper(
     }
 
     private fun nowWithOffset(): String = OffsetDateTime.now().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
+
+    private fun resolveTransferAccount(
+        rawAccount: String,
+        role: String,
+        state: MergedState,
+    ): String {
+        val account = rawAccount.trim()
+        require(account.isNotEmpty()) { "Akun $role transfer harus diisi." }
+
+        val matches = state.accounts.values.filter { definition ->
+            definition.id.equals(account, ignoreCase = true) ||
+                definition.name.equals(account, ignoreCase = true) ||
+                definition.aliases.any { it.equals(account, ignoreCase = true) }
+        }
+        if (account.equals(CASH_ACCOUNT_ID, ignoreCase = true) && matches.isEmpty()) {
+            return CASH_ACCOUNT_ID
+        }
+        require(matches.size == 1) {
+            if (matches.isEmpty()) {
+                "Akun $role transfer belum terdaftar di Dompet."
+            } else {
+                "Akun $role transfer ambigu. Gunakan ID atau alias yang unik."
+            }
+        }
+        return matches.single().id
+    }
 
     private data class EventContext(
         val deviceId: String,
