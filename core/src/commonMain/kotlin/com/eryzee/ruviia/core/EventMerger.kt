@@ -19,13 +19,16 @@ data class MergedState(
     val transfers: Map<String, Transfer> = emptyMap(),
     val settings: Map<String, SettingValue> = emptyMap(),
     val categories: Map<String, CategoryDefinition> = emptyMap(),
+    val accounts: Map<String, AccountDefinition> = emptyMap(),
     val routes: Map<String, RouteDefinition> = emptyMap(),
+    val accountUsage: Set<String> = emptySet(),
     val unknownEvents: List<SyncEvent> = emptyList(),
     val eventIds: Set<String> = emptySet(),
     val transactionFieldOrders: Map<String, Map<TransactionField, EventOrder>> = emptyMap(),
     val deletedTransactions: Map<String, EventOrder> = emptyMap(),
     val settingOrders: Map<String, EventOrder> = emptyMap(),
     val categoryOrders: Map<String, EventOrder> = emptyMap(),
+    val accountOrders: Map<String, EventOrder> = emptyMap(),
     val routeOrders: Map<String, EventOrder> = emptyMap(),
 )
 
@@ -48,18 +51,22 @@ object EventMerger {
         val transfers = base.transfers.toMutableMap()
         val settings = base.settings.toMutableMap()
         val categories = base.categories.toMutableMap()
+        val accounts = base.accounts.toMutableMap()
         val routes = base.routes.toMutableMap()
+        val accountUsage = base.accountUsage.toMutableSet()
         val unknownEvents = base.unknownEvents.toMutableList()
         val fieldOrders = base.transactionFieldOrders.mapValues { it.value.toMutableMap() }.toMutableMap()
         val deleted = base.deletedTransactions.toMutableMap()
         val settingOrders = base.settingOrders.toMutableMap()
         val categoryOrders = base.categoryOrders.toMutableMap()
+        val accountOrders = base.accountOrders.toMutableMap()
         val routeOrders = base.routeOrders.toMutableMap()
 
         candidates.forEach { event ->
             val order = EventOrder(event.clock, event.deviceId, event.sequence)
             when (val data = event.data) {
                 is TransactionCreated -> {
+                    accountUsage += data.transaction.account
                     val transactionId = data.transaction.id
                     if (transactionId !in deleted && transactionId !in transactions) {
                         transactions[transactionId] = data.transaction
@@ -67,6 +74,8 @@ object EventMerger {
                     }
                 }
                 is TransactionUpdated -> {
+                    data.changes.filterIsInstance<TransactionChange.Account>()
+                        .forEach { change -> accountUsage += change.value }
                     val transaction = transactions[data.transactionId] ?: return@forEach
                     if (data.transactionId in deleted) return@forEach
                     val orders = fieldOrders.getOrPut(data.transactionId) { mutableMapOf() }
@@ -88,17 +97,22 @@ object EventMerger {
                         transactions.remove(data.transactionId)
                     }
                 }
-                is TransferCreated -> if (data.transfer.id !in transfers) {
-                    transfers[data.transfer.id] = data.transfer
+                is TransferCreated -> {
+                    accountUsage += data.transfer.from
+                    accountUsage += data.transfer.to
+                    if (data.transfer.id !in transfers) transfers[data.transfer.id] = data.transfer
                 }
-                is CashRecounted -> if (data.recount.differenceTransactionId !in deleted) {
-                    applyCashRecount(
-                        data.recount,
-                        event.clock.timestampUtc,
-                        order,
-                        transactions,
-                        fieldOrders,
-                    )
+                is CashRecounted -> {
+                    accountUsage += data.recount.account
+                    if (data.recount.differenceTransactionId !in deleted) {
+                        applyCashRecount(
+                            data.recount,
+                            event.clock.timestampUtc,
+                            order,
+                            transactions,
+                            fieldOrders,
+                        )
+                    }
                 }
                 is SettingChanged -> {
                     if (order > (settingOrders[data.key] ?: minimumEventOrder)) {
@@ -111,6 +125,19 @@ object EventMerger {
                     if (order > (categoryOrders[id] ?: minimumEventOrder)) {
                         categories[id] = data.category
                         categoryOrders[id] = order
+                    }
+                }
+                is AccountUpserted -> {
+                    val id = data.account.id
+                    if (order > (accountOrders[id] ?: minimumEventOrder)) {
+                        accounts[id] = data.account
+                        accountOrders[id] = order
+                    }
+                }
+                is AccountDeleted -> {
+                    if (order > (accountOrders[data.accountId] ?: minimumEventOrder)) {
+                        accounts.remove(data.accountId)
+                        accountOrders[data.accountId] = order
                     }
                 }
                 is RouteUpserted -> {
@@ -129,13 +156,16 @@ object EventMerger {
             transfers = transfers.toMap(),
             settings = settings.toMap(),
             categories = categories.toMap(),
+            accounts = accounts.toMap(),
             routes = routes.toMap(),
+            accountUsage = accountUsage.toSet(),
             unknownEvents = unknownEvents.distinctBy(SyncEvent::id).sortedWith(eventComparator),
             eventIds = seen.toSet(),
             transactionFieldOrders = fieldOrders.mapValues { it.value.toMap() },
             deletedTransactions = deleted.toMap(),
             settingOrders = settingOrders.toMap(),
             categoryOrders = categoryOrders.toMap(),
+            accountOrders = accountOrders.toMap(),
             routeOrders = routeOrders.toMap(),
         )
     }

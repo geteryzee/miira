@@ -12,7 +12,7 @@
 | Rules & skills (Claude Code) | Belum mulai | `prompts/claude-code/01`, `02` |
 | M0 Bootstrap | Selesai | Build/test lokal dan CI core, Android, Web, serta server berhasil |
 | M1 Core | Selesai | Parser, perhitungan, event/HLC, JSONL, merge deterministik; test JVM/JS lulus |
-| M2 Android offline | Belum mulai | |
+| M2 Android offline | Berjalan | SQLite event-only dan alur offline lulus tes instrumen. Input→simpan setelah beranda siap lulus <2 detik. Pemilik menerima kompromi cold-launch debug (pengukuran bervariasi 2,1–4,7 detik); validasi pakai seharian offline dan catatan uji manual masih perlu |
 | M3 Rilis pribadi | Belum mulai | |
 | Pakai sendiri ≥ 2 minggu | Belum mulai | |
 | M4–M12 | Belum mulai | |
@@ -41,13 +41,15 @@
 
 ## Catatan & masalah terbuka
 
-- (kosong)
+- [ ] **Saldo akun negatif:** transfer tidak boleh membuat saldo akun sumber minus. Pengeluaran masih boleh membuat saldo minus, tetapi perlu perhatian di akhir hari untuk memvalidasi penyebabnya. Dicatat sebagai temuan global; belum diimplementasikan.
 
 ## Log perubahan status
 
 - 2026-12-06: Audit M0 dijalankan. Core test, Android assembleDebug, Web build/typecheck, Go test/build/vet, dan sinkron design token berhasil; CI GitHub belum dijalankan.
 - 2026-12-06: M0 selesai setelah CI core, Android, Web, dan server berhasil. Workflow Web diperbaiki agar pnpm dipasang sebelum digunakan.
 - 2026-12-06: M1 Core selesai: parser nominal/kategori, jatah dan carry, dompet/recount, bensin, model event/HLC, codec JSONL, merge deterministik, dan snapshot. `:core:allTests` serta distribusi JS produksi berhasil.
+- 2026-12-06: M2 dikerjakan di branch `feat/m2-android-offline`: penyimpanan SQLite berbasis event dan layar Android offline. Core test, build APK aplikasi/tes, serta dua tes instrumen jalur input cepat, hitung ulang, dan persistensi lulus. Input→simpan setelah beranda siap lulus batas 2 detik; cold launch debug di Samsung A515F (Android 13) terukur 4,7 detik, jadi target latency penuh M2 belum terpenuhi.
+- 2026-12-06: Pemilik menerima kompromi cold-launch debug sebagai lulus untuk M2 setelah pengukuran manual `am start -W` pada Samsung A515F menghasilkan 2,062 detik. Pengukuran sebelumnya bervariasi hingga 4,7 detik; pemakaian seharian offline dan catatan uji manual tetap belum divalidasi.
 - 2026-12-06: Dokumen awal, ADR-001–011, dan prompt dibuat.
 - 2026-12-06: Nama aplikasi & proyek ditetapkan: ruviia (ADR-012).
 - 2026-12-06: Lisensi diputuskan: Apache-2.0 untuk seluruh repo (ADR-013, Q2).

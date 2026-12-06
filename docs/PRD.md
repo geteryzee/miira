@@ -48,17 +48,23 @@ Asumsi: mayoritas pengguna memakai Android dan punya akun Google. Pengguna iPhon
 - Satu kotak teks. Contoh input: `bakso 15rb`, `parkir 2k`, `makan siang 25.000`, `bensin 30rb`, `bensin 50rb 3,2L odo 12450 penuh`.
 - Parser nominal Indonesia: `rb`, `ribu`, `k`, `jt`, `juta`, desimal koma (`1,5jt`), pemisah ribuan titik (`15.000`). Aturan lengkap di `docs/ARCHITECTURE.md` §5.
 - Kategori ditebak dari kata kunci, dan bisa dikoreksi dengan satu tap.
+- Kategori bawaan: Makan, Jajan, Transport, Bensin, Parkir, Kopi, Produk Digital, Langganan & Subskripsi, dan Lain-lain.
+- Dari Pengaturan, pengguna dapat mengubah nama, kata kunci, dan status jatah harian kategori bawaan maupun kategori buatan sendiri. Perubahan nama mempertahankan ID kategori agar transaksi lama tetap tertaut.
 - Akun sumber dana: default `tunai`, bisa diganti (mis. `gopay`, `bca`).
 - Kriteria terima: dari membuka aplikasi sampai transaksi tersimpan ≤ 2 detik pada input umum.
 
 **F2. Sisa jatah hari ini**
-- Pengguna mengatur jatah harian untuk kategori "harian" (default: makan, jajan, transport, bensin, parkir).
+- Pengguna mengatur jatah harian untuk kategori "harian" (default: makan, jajan, transport, bensin, parkir, kopi). Produk Digital, Langganan & Subskripsi, dan Lain-lain tidak masuk jatah harian secara default.
 - Rumus: `sisa_hari_ini = jatah_dasar + carry_kemarin − terpakai_hari_ini`.
 - Carry boleh positif (hemat kemarin) atau negatif (overbudget kemarin). Ada opsi untuk mematikan carry atau membatasinya.
 - Ditampilkan besar di layar utama. Tersedia widget layar utama Android (boleh menyusul di Fase 2 kalau memperlambat MVP).
 
 **F3. Dompet tunai + hitung ulang isi dompet**
+- Menu Pemasukan mencatat pemasukan atau saldo awal ke akun tunai, bank, atau e-wallet yang terdaftar. Pemasukan menambah saldo akun dan tidak mengurangi jatah harian.
 - Tarik tunai dicatat sebagai **transfer** (rekening → tunai), bukan pengeluaran.
+- Transfer hanya memakai akun yang terdaftar di Dompet (akun tunai bawaan tetap tersedia); ID, nama, atau alias akun dikenali.
+- Pemilihan akun untuk pemasukan dan kedua sisi transfer memakai dropdown dari daftar akun yang dikelola di Dompet.
+- Top-up e-wallet milik sendiri dicatat sebagai transfer ke akun e-wallet terdaftar, bukan pengeluaran. Top-up e-wallet orang lain dan kartu uang elektronik (mis. Flazz, e-money, Brizzi, e-toll) dicatat sebagai satu pengeluaran; saldo kartu tidak dilacak.
 - "Hitung ulang dompet": pengguna mengetik jumlah uang tunai saat ini. Selisih dengan saldo tercatat otomatis dicatat sebagai transaksi kategori **tunai tak tercatat**.
 - Pengingat opsional (mis. tiap malam) untuk hitung ulang.
 

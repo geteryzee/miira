@@ -65,8 +65,10 @@ baris; `seq` positif dan naik per perangkat.
 | `tx.deleted` | `txId` |
 | `transfer.created` | `transferId`, `from`, `to`, `amount`, `occurredAt`, `note?` |
 | `cash.recounted` | `account`, `countedAmount`, `recordedAmount`, `diffTxId` (transaksi "tunai tak tercatat" yang dibuat), `occurredAt?` |
-| `setting.changed` | `key`, `value` (mis. `allowance.daily`, `fuel.pricePerLiter` dengan `effectiveFrom`) |
+| `setting.changed` | `key`, `value` (mis. `allowance.daily`, `fuel.pricePerLiter` dengan `effectiveFrom`, `account.default`) |
 | `category.upserted` | `categoryId`, `name`, `keywords[]`, `daily` (masuk jatah harian?) |
+| `account.upserted` | `accountId`, `name`, `kind` (`cash`/`bank`/`ewallet`/`other`), `aliases[]` |
+| `account.deleted` | `accountId` |
 | `route.upserted` | `routeId`, `name`, `km` |
 
 ## 5. Aturan merge
@@ -78,6 +80,8 @@ baris; `seq` positif dan naik per perangkat.
    - `tx.deleted` membuat tombstone; transaksi dihapus dan update atau create susulan dengan
      `txId` sama tidak menghidupkannya kembali.
    - `setting.changed` → last-writer-wins per `key`.
+   - `account.upserted` dan `account.deleted` → last-writer-wins per `accountId`; tombstone akun
+     mencegah upsert yang lebih lama menghidupkan kembali definisi akun.
    - `cash.recounted` membuat transaksi koreksi bernilai selisih jika selisih tidak nol.
 4. Event dengan `type` yang tidak dikenal **dipertahankan di JSONL tapi diabaikan saat menghitung
    state** (lihat §7).

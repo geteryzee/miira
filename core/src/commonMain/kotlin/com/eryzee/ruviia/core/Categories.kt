@@ -9,11 +9,25 @@ data class Category(
 
 object CategoryGuesser {
     val defaultCategories: List<Category> = listOf(
-        Category("makan", "Makan", listOf("makan", "bakso", "nasi", "kopi"), daily = true),
+        Category("makan", "Makan", listOf("makan", "bakso", "nasi"), daily = true),
+        Category("kopi", "Kopi", listOf("kopi"), daily = true),
         Category("jajan", "Jajan", listOf("jajan", "snack", "cemilan"), daily = true),
         Category("transport", "Transport", listOf("ojol", "angkot", "bus", "kereta"), daily = true),
         Category("bensin", "Bensin", listOf("bensin", "bbm", "pertalite", "pertamax"), daily = true),
         Category("parkir", "Parkir", listOf("parkir"), daily = true),
+        Category(
+            "produk-digital",
+            "Produk Digital",
+            listOf("produk digital", "digital produk", "digital"),
+            daily = false,
+        ),
+        Category(
+            "langganan-subskripsi",
+            "Langganan & Subskripsi",
+            listOf("langganan", "subskripsi", "subkripsi"),
+            daily = false,
+        ),
+        Category("lain-lain", "Lain-lain", listOf("lain-lain", "lainnya"), daily = false),
     )
 
     fun guess(text: String, categories: List<Category> = defaultCategories): Category? {

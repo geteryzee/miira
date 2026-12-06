@@ -87,17 +87,22 @@ Hasil selalu bilangan bulat rupiah.
 | `1,5` (tanpa sufiks) | error/tanya | ambigu → jangan menebak |
 | `Rp 15.000`, `Rp15rb` | 15000 | prefiks Rp diabaikan |
 
-Token lain dari input menjadi catatan dan kata kunci kategori. Token khusus: `#tag`, `@akun` (mis. `@gopay`), `odo 12450`, `3,2L`, `penuh`.
+Token lain dari input menjadi catatan dan kata kunci kategori. Token khusus: `#tag`, `@akun` (mis. `@gopay`), `odo 12450`, `3,2L`, `penuh`. Alias `@akun` harus terdaftar pada akun di Dompet; alias tidak dikenal ditolak.
 
 Wajib ada test berbasis tabel untuk semua baris di atas, plus kasus negatif.
 
 `QuickEntryParser` memisahkan nominal, catatan, `@akun`, `#tag`, odometer, dan liter. Akun
-default adalah `tunai`; angka setelah `odo` dan angka dengan akhiran `L` tidak dihitung sebagai
-nominal. Nominal ambigu/invalid ditolak. Input bensin tanpa liter aktual menghasilkan perkiraan
-hanya jika harga per liter diberikan dari riwayat setting; harga tidak pernah ditanam di kode.
+default dapat dipilih pengguna (awal `tunai`); pilihan sumber di Beranda berlaku bila input tidak
+memuat `@akun`. Letakkan alias terdaftar di akhir input, misalnya `kopi 25rb @gopay`; alias setelah
+`@` mengesampingkan pilihan untuk transaksi itu, mengunci pemilih sumber, dan dihapus dari catatan.
+Alias tidak dikenal menghasilkan error. Angka setelah `odo` dan angka dengan akhiran `L` tidak
+dihitung sebagai nominal.
+Nominal ambigu/invalid ditolak. Input bensin tanpa liter aktual menghasilkan perkiraan hanya jika
+harga per liter diberikan dari riwayat setting; harga tidak pernah ditanam di kode.
 
-Kategori bawaan yang ikut jatah harian: `makan`, `jajan`, `transport`, `bensin`, dan `parkir`.
-Tebakan memakai kata kunci kategori, dan memilih kata kunci paling awal di catatan. Liter
+Kategori bawaan yang ikut jatah harian: `makan`, `jajan`, `transport`, `bensin`, `parkir`, dan `kopi`.
+Kategori `produk-digital`, `langganan-subskripsi`, dan `lain-lain` tidak ikut jatah harian secara
+default. Tebakan memakai kata kunci kategori, dan memilih kata kunci paling awal di catatan. Liter
 disimpan di core sebagai bilangan bulat mililiter agar perhitungan deterministik.
 
 ## 6. Prinsip latency & efisiensi

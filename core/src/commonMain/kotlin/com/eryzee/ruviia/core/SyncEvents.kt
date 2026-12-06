@@ -54,6 +54,27 @@ data class Transfer(
     }
 }
 
+enum class AccountKind {
+    CASH,
+    BANK,
+    EWALLET,
+    OTHER,
+}
+
+data class AccountDefinition(
+    val id: String,
+    val name: String,
+    val kind: AccountKind,
+    val aliases: List<String>,
+) {
+    init {
+        require(id.isNotBlank())
+        require(name.isNotBlank())
+        require(aliases.distinctBy(String::lowercase).size == aliases.size)
+        require(aliases.all { Regex("""[A-Za-z0-9_-]+""").matches(it) })
+    }
+}
+
 data class CategoryDefinition(
     val id: String,
     val name: String,
@@ -218,6 +239,8 @@ data class TransferCreated(val transfer: Transfer) : SyncEventData
 data class CashRecounted(val recount: CashRecount) : SyncEventData
 data class SettingChanged(val key: String, val value: SettingValue) : SyncEventData
 data class CategoryUpserted(val category: CategoryDefinition) : SyncEventData
+data class AccountUpserted(val account: AccountDefinition) : SyncEventData
+data class AccountDeleted(val accountId: String) : SyncEventData
 data class RouteUpserted(val route: RouteDefinition) : SyncEventData
 data class UnknownEventData(val rawData: String) : SyncEventData
 
@@ -243,6 +266,8 @@ data class SyncEvent(
             is CashRecounted -> "cash.recounted"
             is SettingChanged -> "setting.changed"
             is CategoryUpserted -> "category.upserted"
+            is AccountUpserted -> "account.upserted"
+            is AccountDeleted -> "account.deleted"
             is RouteUpserted -> "route.upserted"
             is UnknownEventData -> type
         }

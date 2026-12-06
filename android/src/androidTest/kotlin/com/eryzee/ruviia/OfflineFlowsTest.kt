@@ -1,0 +1,458 @@
+package com.eryzee.ruviia
+
+import android.os.SystemClock
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.text.AnnotatedString
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.eryzee.ruviia.core.AccountDefinition
+import com.eryzee.ruviia.core.AccountKind
+import com.eryzee.ruviia.core.CategoryDefinition
+import com.eryzee.ruviia.core.SettingValue
+import com.eryzee.ruviia.core.TransactionKind
+import com.eryzee.ruviia.core.TransactionSource
+import com.eryzee.ruviia.core.calculateAccountBalance
+import com.eryzee.ruviia.core.calculateDailySpend
+import com.eryzee.ruviia.data.OfflineLedgerRepository
+import com.eryzee.ruviia.ui.RupiahDigitGroupingTransformation
+import org.junit.Assert.assertEquals
+import org.junit.After
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.junit.Assert.assertTrue
+
+@RunWith(AndroidJUnit4::class)
+class OfflineFlowsTest {
+    @get:Rule
+    val composeRule = createEmptyComposeRule()
+
+    private lateinit var scenario: ActivityScenario<MainActivity>
+
+    @Before
+    fun launchWithEmptyLocalDatabase() {
+        InstrumentationRegistry.getInstrumentation().targetContext.deleteDatabase("ruviia.db")
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+    }
+
+    @After
+    fun closeActivity() {
+        scenario.close()
+    }
+
+    @Test
+    fun quickEntryAndCashRecountPersistOffline() {
+        scenario.close()
+        val repository = OfflineLedgerRepository(InstrumentationRegistry.getInstrumentation().targetContext)
+        try {
+            repository.upsertAccount(
+                AccountDefinition("bca", "BCA", AccountKind.BANK, listOf("bca")),
+            )
+        } finally {
+            repository.close()
+        }
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+
+        waitForEnabledNode("Catat pengeluaran")
+        composeRule.onNodeWithText("Catat pengeluaran").performTextInput("bakso 15rb @bca")
+
+        composeRule.waitForIdle()
+        waitForEnabledNode("Simpan")
+        composeRule.onNodeWithText("Simpan").performClick()
+        composeRule.waitUntil(timeoutMillis = 2_000L) {
+            composeRule.onAllNodesWithText("bakso").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        composeRule.onNodeWithText("Dompet").performClick()
+        scrollWalletToBottom()
+        composeRule.onNodeWithText("Jumlah tunai sekarang").performTextInput("5000")
+        composeRule.onNodeWithText("Catat selisih tunai").performScrollTo().performClick()
+        composeRule.onNodeWithTag("wallet_screen_list")
+            .performScrollToNode(hasText("Saldo tunai tercatat", substring = true))
+        composeRule.waitUntil(timeoutMillis = 2_000L) {
+            composeRule.onAllNodesWithText("Saldo tunai tercatat: Rp 5.000").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        scenario.recreate()
+        composeRule.waitUntil(timeoutMillis = 2_000L) {
+            composeRule.onAllNodesWithText("Beranda").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("Dompet").performClick()
+        scrollWalletToBottom()
+        composeRule.waitUntil(timeoutMillis = 2_000L) {
+            composeRule.onAllNodesWithText("Saldo tunai tercatat: Rp 5.000").fetchSemanticsNodes().isNotEmpty()
+        }
+        assertTrue(
+            InstrumentationRegistry.getInstrumentation().targetContext
+                .getDatabasePath("ruviia.db")
+                .exists(),
+        )
+    }
+
+    @Test
+    fun readyHomeToQuickSaveMeetsTwoSecondTarget() {
+        waitForEnabledNode("Catat pengeluaran")
+        val homeReadyAt = SystemClock.elapsedRealtime()
+        composeRule.onNodeWithText("Catat pengeluaran").performTextInput("bakso 15rb")
+        val entryEnteredAt = SystemClock.elapsedRealtime()
+
+        composeRule.waitForIdle()
+        waitForEnabledNode("Simpan")
+        composeRule.onNodeWithText("Simpan").performClick()
+        composeRule.waitUntil(timeoutMillis = 2_000L) {
+            composeRule.onAllNodesWithText("bakso").fetchSemanticsNodes().isNotEmpty()
+        }
+        val savedAt = SystemClock.elapsedRealtime()
+        val durationMillis = savedAt - homeReadyAt
+        assertTrue(
+            "Home-ready-to-save took ${durationMillis}ms " +
+                "(entryInput=${entryEnteredAt - homeReadyAt}ms, " +
+                "saveAndRender=${savedAt - entryEnteredAt}ms)",
+            durationMillis <= 2_000L,
+        )
+    }
+
+    @Test
+    fun rupiahDigitGroupingFormatsDigitsAndPreservesCursorOffsets() {
+        val transformed = RupiahDigitGroupingTransformation.filter(AnnotatedString("1234567"))
+
+        assertEquals("1.234.567", transformed.text.text)
+        assertEquals(6, transformed.offsetMapping.originalToTransformed(4))
+        assertEquals(4, transformed.offsetMapping.transformedToOriginal(6))
+        assertEquals(7, transformed.offsetMapping.transformedToOriginal(9))
+    }
+
+    @Test
+    fun accountDefaultIsStoredAndUsedAccountsCannotBeDeleted() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val repository = OfflineLedgerRepository(context)
+        try {
+            repository.upsertAccount(
+                AccountDefinition("gopay-wallet", "GoPay", AccountKind.EWALLET, listOf("gopay")),
+            )
+            repository.setDefaultAccount("gopay-wallet")
+            repository.addQuickEntry(
+                amount = 25_000L,
+                account = "gopay-wallet",
+                category = "makan",
+                note = "kopi",
+                tags = emptyList(),
+                fuel = null,
+            )
+
+            assertEquals(
+                "gopay-wallet",
+                (repository.snapshot().state.settings["account.default"] as SettingValue.Text).value,
+            )
+            assertTrue(runCatching { repository.deleteAccount("gopay-wallet") }.isFailure)
+            assertTrue("gopay-wallet" in repository.snapshot().state.accounts)
+        } finally {
+            repository.close()
+        }
+    }
+
+    @Test
+    fun deletingUnusedDefaultAccountFallsBackToCash() {
+        val repository = OfflineLedgerRepository(InstrumentationRegistry.getInstrumentation().targetContext)
+        try {
+            repository.upsertAccount(
+                AccountDefinition("bank-mandiri", "Mandiri", AccountKind.BANK, listOf("mandiri")),
+            )
+            repository.setDefaultAccount("bank-mandiri")
+            repository.deleteAccount("bank-mandiri")
+
+            val state = repository.snapshot().state
+            assertEquals("tunai", (state.settings["account.default"] as SettingValue.Text).value)
+            assertTrue("bank-mandiri" !in state.accounts)
+        } finally {
+            repository.close()
+        }
+    }
+
+    @Test
+    fun transfersRequireRegisteredAccountsAndResolveEwalletAliases() {
+        val repository = OfflineLedgerRepository(InstrumentationRegistry.getInstrumentation().targetContext)
+        try {
+            assertTrue(runCatching {
+                repository.createTransfer("tunai", "gopay", 25_000L, "Top up")
+            }.isFailure)
+            assertTrue(repository.snapshot().events.isEmpty())
+
+            repository.upsertAccount(
+                AccountDefinition("gopay-wallet", "GoPay", AccountKind.EWALLET, listOf("gopay")),
+            )
+            repository.createTransfer(" Tunai ", "GoPay", 25_000L, "Top up")
+            repository.createTransfer("tunai", "gopay", 1_000L, "Top up alias")
+
+            val state = repository.snapshot().state
+            assertEquals(2, state.transfers.size)
+            assertTrue(state.transfers.values.all { it.from == "tunai" && it.to == "gopay-wallet" })
+            assertEquals(
+                26_000L,
+                calculateAccountBalance(
+                    "gopay-wallet",
+                    state.transactions.values,
+                    state.transfers.values,
+                ),
+            )
+            assertEquals(
+                0L,
+                calculateDailySpend("2026-12-06", state.transactions.values, setOf("jajan")),
+            )
+        } finally {
+            repository.close()
+        }
+    }
+
+    @Test
+    fun thirdPartyEwalletAndStoredValueCardTopUpsAreOrdinaryExpenses() {
+        val repository = OfflineLedgerRepository(InstrumentationRegistry.getInstrumentation().targetContext)
+        try {
+            assertTrue(runCatching {
+                repository.createTransfer("tunai", "friend-gopay", 25_000L, "Top up teman")
+            }.isFailure)
+
+            repository.addQuickEntry(
+                amount = 25_000L,
+                account = "tunai",
+                category = "jajan",
+                note = "Top up GoPay teman",
+                tags = emptyList(),
+                fuel = null,
+            )
+            repository.addQuickEntry(
+                amount = 50_000L,
+                account = "tunai",
+                category = "jajan",
+                note = "Top up Flazz",
+                tags = emptyList(),
+                fuel = null,
+            )
+
+            val state = repository.snapshot().state
+            assertEquals(2, state.transactions.size)
+            assertTrue(state.transactions.values.all { it.kind == TransactionKind.EXPENSE })
+            assertTrue(state.transfers.isEmpty())
+            assertTrue(state.accounts.isEmpty())
+        } finally {
+            repository.close()
+        }
+    }
+
+    @Test
+    fun manualIncomeAddsToRegisteredAccountWithoutAffectingDailySpend() {
+        val repository = OfflineLedgerRepository(InstrumentationRegistry.getInstrumentation().targetContext)
+        try {
+            repository.upsertAccount(
+                AccountDefinition("bank-mandiri", "Mandiri", AccountKind.BANK, listOf("mandiri")),
+            )
+            assertTrue(runCatching {
+                repository.addIncome(100_000L, "unknown", "Saldo awal")
+            }.isFailure)
+            assertTrue(repository.snapshot().events.none { it.type == "tx.created" })
+
+            val transactionId = repository.addIncome(100_000L, "mandiri", "Saldo awal")
+            val state = repository.snapshot().state
+            val income = state.transactions.getValue(transactionId)
+
+            assertEquals(TransactionKind.INCOME, income.kind)
+            assertEquals(TransactionSource.MANUAL, income.source)
+            assertEquals("bank-mandiri", income.account)
+            assertEquals("pemasukan", income.category)
+            assertEquals(
+                100_000L,
+                calculateAccountBalance("bank-mandiri", state.transactions.values, state.transfers.values),
+            )
+            assertEquals(
+                0L,
+                calculateDailySpend("2026-12-06", state.transactions.values, setOf("makan", "jajan")),
+            )
+        } finally {
+            repository.close()
+        }
+    }
+
+    @Test
+    fun incomeMenuAddsMoneyToTheSelectedAccount() {
+        scenario.close()
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val repository = OfflineLedgerRepository(context)
+        try {
+            repository.upsertAccount(
+                AccountDefinition("bank-mandiri", "Mandiri", AccountKind.BANK, listOf("mandiri")),
+            )
+        } finally {
+            repository.close()
+        }
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+
+        composeRule.waitUntil(timeoutMillis = 2_000L) {
+            composeRule.onAllNodesWithText("Pemasukan").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNode(hasText("Pemasukan") and hasClickAction()).performClick()
+        composeRule.onNodeWithText("Tunai · Tunai").performClick()
+        composeRule.onNodeWithTag("account-option-bank-mandiri").performClick()
+        composeRule.onNodeWithText("Nominal pemasukan (rupiah)").performTextInput("150000")
+        composeRule.onNodeWithText("Catatan (opsional)").performTextInput("Saldo awal")
+        composeRule.onNodeWithText("Simpan pemasukan").performClick()
+
+        composeRule.onNodeWithText("Dompet").performClick()
+        composeRule.waitUntil(timeoutMillis = 2_000L) {
+            composeRule.onAllNodesWithText("Rp 150.000").fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    @Test
+    fun transferDropdownsUseRegisteredAccountsAndSaveCanonicalIds() {
+        scenario.close()
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val repository = OfflineLedgerRepository(context)
+        try {
+            repository.upsertAccount(
+                AccountDefinition("bank-mandiri", "Mandiri", AccountKind.BANK, listOf("mandiri")),
+            )
+            repository.addIncome(100_000L, "bank-mandiri", "Saldo awal")
+        } finally {
+            repository.close()
+        }
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+
+        composeRule.waitUntil(timeoutMillis = 2_000L) {
+            composeRule.onAllNodesWithText("Dompet").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("Dompet").performClick()
+        composeRule.onNodeWithTag("wallet_screen_list")
+            .performScrollToNode(hasText("Transfer antar akun"))
+        composeRule.onNodeWithText("Tunai · Tunai").performScrollTo().performClick()
+        composeRule.onNodeWithTag("account-option-bank-mandiri").performClick()
+        composeRule.onNodeWithText("Nominal (rupiah)").performTextInput("25000")
+        composeRule.onNodeWithText("Simpan transfer").performScrollTo().performClick()
+
+        composeRule.waitUntil(timeoutMillis = 2_000L) {
+            composeRule.onAllNodesWithText("Rp 75.000").fetchSemanticsNodes().isNotEmpty()
+        }
+        scenario.close()
+
+        val savedRepository = OfflineLedgerRepository(context)
+        try {
+            val transfer = savedRepository.snapshot().state.transfers.values.single()
+            assertEquals("bank-mandiri", transfer.from)
+            assertEquals("tunai", transfer.to)
+        } finally {
+            savedRepository.close()
+        }
+    }
+
+    @Test
+    fun accountCanBeAddedSetAsDefaultAndOverriddenByAtAlias() {
+        composeRule.waitUntil(timeoutMillis = 2_000L) {
+            composeRule.onAllNodesWithText("Catat pengeluaran").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("Dompet").performClick()
+        composeRule.onNodeWithText("Tambah akun").performClick()
+        composeRule.onNodeWithText("Nama akun").performTextInput("GoPay")
+        composeRule.onNodeWithText("Alias akun").performTextInput("gopay")
+        composeRule.onNodeWithText("E-wallet").performClick()
+        composeRule.onNodeWithText("Simpan").performClick()
+        composeRule.onNodeWithText("Jadikan default").performClick()
+
+        composeRule.onNodeWithText("Beranda").performClick()
+        composeRule.waitUntil(timeoutMillis = 2_000L) {
+            composeRule.onAllNodesWithText("Sumber default: GoPay").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("Tunai").performClick()
+        val input = composeRule.onNodeWithText("Catat pengeluaran")
+        input.performTextInput("kopi 25rb @gopya")
+        composeRule.onNodeWithText("Simpan").performClick()
+        composeRule.waitUntil(timeoutMillis = 2_000L) {
+            composeRule.onAllNodesWithText(
+                "Alias akun tidak dikenal. Periksa alias yang terdaftar di Dompet.",
+            ).fetchSemanticsNodes().isNotEmpty()
+        }
+
+        input.performTextClearance()
+        input.performTextInput("makan 25rb @gopay")
+        composeRule.waitUntil(timeoutMillis = 2_000L) {
+            composeRule.onAllNodesWithText("Sumber terkunci dari input: GoPay").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("GoPay").assertIsEnabled()
+        composeRule.onNodeWithText("Tunai").assertIsNotEnabled()
+        input.performTextClearance()
+        composeRule.onNodeWithText("Tunai").assertIsEnabled()
+        input.performTextInput("makan 25rb @gopay")
+        composeRule.onNodeWithText("Simpan").performClick()
+
+        composeRule.onNodeWithText("Dompet").performClick()
+        composeRule.waitUntil(timeoutMillis = 2_000L) {
+            composeRule.onAllNodesWithText("Rp -25.000").fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    @Test
+    fun unmatchedQuickEntryRequiresManualCategorySelection() {
+        composeRule.waitUntil(timeoutMillis = 2_000L) {
+            composeRule.onAllNodesWithText("Catat pengeluaran").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("Catat pengeluaran").performTextInput("barang-unik 7rb")
+
+        composeRule.waitUntil(timeoutMillis = 2_000L) {
+            composeRule.onAllNodesWithText(
+                "Kategori belum tertebak. Pilih kategori sebelum menyimpan.",
+            ).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("Simpan").assertIsNotEnabled()
+
+        composeRule.onNodeWithText("Makan").performScrollTo().performClick()
+        composeRule.onNodeWithText("Simpan").assertIsEnabled().performClick()
+        composeRule.waitUntil(timeoutMillis = 2_000L) {
+            composeRule.onAllNodesWithText("barang-unik").fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    @Test
+    fun categoryDefinitionCanBeUpdatedWithoutChangingItsId() {
+        scenario.close()
+        val repository = OfflineLedgerRepository(InstrumentationRegistry.getInstrumentation().targetContext)
+        try {
+            repository.upsertCategory(
+                CategoryDefinition("makan", "Makan pagi", listOf("sarapan", "breakfast"), daily = false),
+            )
+            val category = repository.snapshot().state.categories["makan"]
+            assertEquals("makan", category?.id)
+            assertEquals("Makan pagi", category?.name)
+            assertEquals(listOf("sarapan", "breakfast"), category?.keywords)
+            assertEquals(false, category?.daily)
+        } finally {
+            repository.close()
+        }
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+    }
+
+    private fun scrollWalletToBottom() {
+        composeRule.onNodeWithTag("wallet_screen_list")
+            .performScrollToNode(hasText("Catat selisih tunai"))
+    }
+
+    private fun waitForEnabledNode(text: String) {
+        composeRule.waitUntil(timeoutMillis = 2_000L) {
+            composeRule.onAllNodesWithText(text).fetchSemanticsNodes().any { node ->
+                !node.config.contains(SemanticsProperties.Disabled)
+            }
+        }
+    }
+}

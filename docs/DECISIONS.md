@@ -93,3 +93,38 @@ Setiap keputusan yang mengubah arah proyek dicatat di sini. Format: konteks → 
 **Keputusan:** Nama aplikasi/proyek adalah **`ruviia`** (semua lowercase). Nama folder Drive `/ruviia/`, artefak rilis `ruviia-vX.Y.Z.apk` / `web-ui-vX.Y.Z.zip`, dan package name Android **`com.eryzee.ruviia`**. ADR ini menggantikan ADR-012 dan ADR-014.
 **Alternatif ditolak:** Mempertahankan nama sebelumnya (bentrok pemakaian). Memakai huruf kapital campuran (tidak dipilih; Eryzee memilih lowercase).
 **Konsekuensi:** Seluruh dokumen/kode/config harus memakai `ruviia`/`com.eryzee.ruviia`. History git ditulis ulang agar bersih dari nama lama, dan repo GitHub di-rename. Karena belum ada rilis publik, tidak ada kewajiban kompatibilitas nama lama.
+
+## ADR-016 — Aturan pencatatan top-up
+**Status:** Terkunci (2026-12-06)
+**Konteks:** Top-up e-wallet dan kartu uang elektronik dapat merupakan pemindahan saldo milik sendiri atau pembayaran kepada pihak lain. Mencatat semuanya dengan cara yang sama akan membuat saldo akun atau total pengeluaran tidak akurat.
+**Keputusan:** Top-up ke e-wallet milik sendiri dicatat sebagai transfer ke akun e-wallet yang sudah terdaftar. Top-up ke e-wallet orang lain dicatat sebagai satu pengeluaran biasa dari akun sumber. Top-up kartu uang elektronik seperti Flazz, e-money, Brizzi, dan e-toll juga dicatat sebagai satu pengeluaran biasa; saldo kartu tidak dilacak. Transfer hanya boleh memakai akun terdaftar (akun tunai bawaan tetap tersedia), dan input ID/nama/alias disimpan sebagai ID akun kanonis.
+**Alternatif ditolak:** Mencatat seluruh top-up sebagai pengeluaran (top-up e-wallet sendiri akan dihitung ganda ketika pembelian berikutnya dicatat); melacak saldo kartu uang elektronik (menambah akun dan kompleksitas yang tidak dibutuhkan).
+**Konsekuensi:** Transfer ke e-wallet sendiri tidak menambah pengeluaran harian; pembelian berikutnya dicatat sebagai pengeluaran dari e-wallet. Top-up ke orang lain atau kartu uang elektronik memakai alur pengeluaran biasa. Tidak ada jenis event sync baru: aturan memakai event transfer dan transaksi yang sudah ada.
+
+## ADR-017 — Pemasukan dan saldo awal per akun
+**Status:** Terkunci (2026-12-06)
+**Konteks:** Pengguna perlu memasukkan saldo awal ke setiap dompet, serta mencatat pemasukan yang diterima melalui tunai, bank, atau e-wallet.
+**Keputusan:** Sediakan menu Pemasukan untuk mencatat nominal ke satu akun yang terdaftar. Setiap penyimpanan menjadi transaksi berjenis pemasukan; transaksi yang sama dapat dipakai untuk mencatat saldo awal dan pemasukan berikutnya. Pemasukan menambah saldo akun dan tidak dihitung sebagai pengeluaran harian.
+**Alternatif ditolak:** Mengubah saldo langsung tanpa event (mengurangi keterlacakan dan konsistensi sync); memakai transfer sebagai pemasukan (transfer harus selalu punya akun asal dan tujuan).
+**Konsekuensi:** Riwayat mencatat pemasukan sebagai transaksi biasa dengan jenis `income`; format event yang ada sudah mendukungnya, sehingga tidak ada perubahan skema sync.
+
+## ADR-018 — Pemilihan akun melalui dropdown
+**Status:** Terkunci (2026-12-06)
+**Konteks:** Input teks bebas untuk akun transfer mudah salah ketik dan tidak membantu pengguna melihat akun yang tersedia.
+**Keputusan:** Pemilihan akun tujuan pemasukan serta akun sumber dan tujuan transfer dilakukan melalui dropdown yang diisi dari akun terdaftar di Dompet, termasuk akun Tunai bawaan. Akun historis yang belum didaftarkan tidak ditawarkan. Guard penghapusan akun yang sudah dipakai atau saldonya tidak nol tetap berlaku.
+**Alternatif ditolak:** Mempertahankan teks bebas (rawan salah ketik); membuat akun otomatis dari teks (berisiko mencatat saldo ke akun yang tidak dimaksud).
+**Konsekuensi:** Untuk memakai akun historis yang belum didefinisikan pada transfer/pemasukan, pengguna perlu mendaftarkannya di Dompet terlebih dahulu. Bentuk event dan aturan merge tidak berubah.
+
+## ADR-019 — Kategori bawaan pengeluaran
+**Status:** Terkunci (2026-12-06)
+**Konteks:** Kategori bawaan perlu mencakup penggunaan kopi, produk digital, langganan, dan pengeluaran lain-lain tanpa menghilangkan kategori Transport yang sudah ada.
+**Keputusan:** Pertahankan kategori harian Makan, Jajan, Transport, Bensin, dan Parkir; pindahkan kata kunci `kopi` dari Makan ke kategori Kopi yang juga termasuk jatah harian. Tambahkan Produk Digital, Langganan & Subskripsi, dan Lain-lain sebagai kategori yang tidak masuk jatah harian secara default.
+**Alternatif ditolak:** Menghapus Transport (akan mengubah pilihan kategori transaksi lama); menggabungkan kopi ke Makan (tidak memberi pilihan kategori terpisah); memasukkan kategori non-harian ke jatah harian secara default.
+**Konsekuensi:** Tebakan kata kunci dapat memilih kategori baru, tetapi kategori tidak mengubah bentuk event atau aturan merge. Pengguna tetap dapat mengoreksi tebakan kategori saat mencatat transaksi.
+
+## ADR-020 — Pengeditan kategori
+**Status:** Terkunci (2026-12-06)
+**Konteks:** Kata kunci bawaan belum tentu sesuai dengan istilah yang dipakai setiap pengguna, dan kategori yang namanya diubah harus tetap cocok dengan transaksi historis.
+**Keputusan:** Pengguna dapat mengubah nama, kata kunci, dan status jatah harian kategori bawaan maupun kategori buatan sendiri. Saat kategori diubah, ID-nya tetap; penambahan kategori tetap tersedia. Penghapusan kategori tidak termasuk cakupan ini.
+**Alternatif ditolak:** Membuat ID baru ketika nama berubah (transaksi lama menjadi terpisah dari nama kategori yang baru); hanya mengizinkan kategori tambahan (kategori bawaan tetap tidak dapat dipersonalisasi).
+**Konsekuensi:** Perubahan disimpan melalui event `category.upserted` yang sudah ada, sehingga format sync tidak berubah. Semua transaksi yang memakai ID tersebut mengikuti nama dan aturan kategori terbaru.
