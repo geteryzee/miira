@@ -91,6 +91,15 @@ Token lain dari input menjadi catatan dan kata kunci kategori. Token khusus: `#t
 
 Wajib ada test berbasis tabel untuk semua baris di atas, plus kasus negatif.
 
+`QuickEntryParser` memisahkan nominal, catatan, `@akun`, `#tag`, odometer, dan liter. Akun
+default adalah `tunai`; angka setelah `odo` dan angka dengan akhiran `L` tidak dihitung sebagai
+nominal. Nominal ambigu/invalid ditolak. Input bensin tanpa liter aktual menghasilkan perkiraan
+hanya jika harga per liter diberikan dari riwayat setting; harga tidak pernah ditanam di kode.
+
+Kategori bawaan yang ikut jatah harian: `makan`, `jajan`, `transport`, `bensin`, dan `parkir`.
+Tebakan memakai kata kunci kategori, dan memilih kata kunci paling awal di catatan. Liter
+disimpan di core sebagai bilangan bulat mililiter agar perhitungan deterministik.
+
 ## 6. Prinsip latency & efisiensi
 
 1. Tulis lokal dulu, sync di background.
