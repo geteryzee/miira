@@ -13,6 +13,7 @@
     <string name="home_title">Hari ini</string>
     <string name="allowance_remaining">Sisa jatah hari ini</string>
     <string name="allowance_summary">Jatah %1$s  •  carry %2$s  •  terpakai %3$s</string>
+    <string name="quick_entry_section_title">Input cepat</string>
     <string name="quick_entry_label">Catat pengeluaran</string>
     <string name="quick_entry_hint">Contoh: bakso 15rb atau kopi 18rb @alias</string>
     <string name="entry_source_default">Sumber default: %1$s</string>

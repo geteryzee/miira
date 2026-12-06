@@ -7,6 +7,7 @@ Perkiraan total MVP sampai web UI: **3–4 bulan untuk satu orang**. Setiap mile
 | **M0** Bootstrap | Monorepo, build Gradle (core + android), Vite (web), Go module (server), design token + generator, CI dasar | — | Semua CI hijau dengan "hello" di setiap modul |
 | **M1** Core | Parser nominal, tebakan kategori, model event, jatah harian + carry, tunai & hitung ulang, bensin, merge, HLC | 1 | Test tabel parser lulus. Merge deterministik teruji (urutan event acak → state sama) |
 | **M2** Android offline | Beranda (sisa jatah + input cepat), riwayat, dompet, bensin, pengaturan, SQLite | 1 | Developer bisa mencatat seharian penuh tanpa jaringan. Input ≤ 2 detik |
+| **M2.5** Penyempurnaan UI Android | Rapikan hierarki visual, jarak, tipografi, dan keadaan komponen pada layar M2 dengan mengikuti design token yang ada; tanpa menambah fitur atau mengubah logika/data | 1 | Semua layar M2 konsisten dan nyaman dipakai, mendukung font besar, ukuran sentuh ≥ 48dp dan kontras WCAG AA. Sisa jatah tetap paling menonjol di beranda dan input→simpan tetap ≤ 2 detik |
 | **M3** Rilis pribadi | Workflow rilis: APK bertanda tangan, checksum, Release GitHub | 1 | Tag `v0.1.0` menghasilkan APK yang terpasang mulus di HP developer |
 | — | **Dipakai sendiri ≥ 2 minggu**, catat masalah | — | Daftar perbaikan masuk issue |
 | **M4** Sync Drive (Android) | OAuth, folder `drive.file`, upload/download log, snapshot, worker background | 2 | Dua HP/emulator sinkron, termasuk skenario offline lalu online |

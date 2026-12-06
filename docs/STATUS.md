@@ -2,7 +2,7 @@
 
 > Diperbarui oleh Eryzee (atau disusun coordinator lalu ditempel ulang) setiap kali status berubah. File ini disimpan di repo dan di knowledge Project coordinator.
 
-**Terakhir diperbarui:** 2026-12-06
+**Terakhir diperbarui:** 2026-12-07
 
 ## Milestone saat ini
 
@@ -12,7 +12,8 @@
 | Rules & skills (Claude Code) | Belum mulai | `prompts/claude-code/01`, `02` |
 | M0 Bootstrap | Selesai | Build/test lokal dan CI core, Android, Web, serta server berhasil |
 | M1 Core | Selesai | Parser, perhitungan, event/HLC, JSONL, merge deterministik; test JVM/JS lulus |
-| M2 Android offline | Berjalan | SQLite event-only dan alur offline lulus tes instrumen. Input→simpan setelah beranda siap lulus <2 detik. Pemilik menerima kompromi cold-launch debug (pengukuran bervariasi 2,1–4,7 detik); validasi pakai seharian offline dan catatan uji manual masih perlu |
+| M2 Android offline | Selesai | Pemilik memverifikasi M2 selesai |
+| M2.5 Penyempurnaan UI Android | Selesai | Bahasa visual Eryzee Studio diterapkan lewat token bersama; seluruh layar M2 dan navigasi dipoles. Build Android, tes instrumentasi termasuk batas input→simpan 2 detik, build/typecheck web, dan cek sinkron token lulus |
 | M3 Rilis pribadi | Belum mulai | |
 | Pakai sendiri ≥ 2 minggu | Belum mulai | |
 | M4–M12 | Belum mulai | |
@@ -45,6 +46,8 @@
 
 ## Log perubahan status
 
+- 2026-12-07: M2.5 selesai. Palet, permukaan, radius, hierarki komponen, dan navigasi Android diselaraskan dengan Eryzee Studio; logika/data tidak berubah. Tes Android dan build/typecheck web lulus.
+- 2026-12-07: Pemilik memverifikasi M2 selesai. Ditambahkan M2.5 untuk penyempurnaan UI Android sebelum M3.
 - 2026-12-06: Audit M0 dijalankan. Core test, Android assembleDebug, Web build/typecheck, Go test/build/vet, dan sinkron design token berhasil; CI GitHub belum dijalankan.
 - 2026-12-06: M0 selesai setelah CI core, Android, Web, dan server berhasil. Workflow Web diperbaiki agar pnpm dipasang sebelum digunakan.
 - 2026-12-06: M1 Core selesai: parser nominal/kategori, jatah dan carry, dompet/recount, bensin, model event/HLC, codec JSONL, merge deterministik, dan snapshot. `:core:allTests` serta distribusi JS produksi berhasil.
