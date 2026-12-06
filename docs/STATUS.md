@@ -10,7 +10,7 @@
 |---|---|---|
 | Setup paket dokumen & prompt | Selesai | Keputusan dikunci 2026-12-06 |
 | Rules & skills (Claude Code) | Belum mulai | `prompts/claude-code/01`, `02` |
-| M0 Bootstrap | Sebagian | Implementasi dan build lokal tersedia; menunggu bukti CI GitHub hijau dan commit kerja M0 |
+| M0 Bootstrap | Selesai | Build/test lokal dan CI core, Android, Web, serta server berhasil |
 | M1 Core | Belum mulai | |
 | M2 Android offline | Belum mulai | |
 | M3 Rilis pribadi | Belum mulai | |
@@ -32,7 +32,7 @@
 
 - [x] Putuskan nama proyek & package name (Q1) — `ruviia` / `com.eryzee.ruviia` (ADR-015)
 - [x] Repo GitHub di-rename ke `geteryzee/ruviia` (public)
-- [ ] Cek nama "ruviia" di pangkalan data merek DJKI
+- [x] Cek nama "ruviia" di pangkalan data merek DJKI
 - [ ] Buat keystore rilis + cadangan offline (sebelum M3)
 - [ ] Isi GitHub Actions secrets (sebelum M3)
 - [ ] Verifikasi di Android Developer Console + daftarkan package (sebelum M3)
@@ -46,6 +46,7 @@
 ## Log perubahan status
 
 - 2026-12-06: Audit M0 dijalankan. Core test, Android assembleDebug, Web build/typecheck, Go test/build/vet, dan sinkron design token berhasil; CI GitHub belum dijalankan.
+- 2026-12-06: M0 selesai setelah CI core, Android, Web, dan server berhasil. Workflow Web diperbaiki agar pnpm dipasang sebelum digunakan.
 - 2026-12-06: Dokumen awal, ADR-001–011, dan prompt dibuat.
 - 2026-12-06: Nama aplikasi & proyek ditetapkan: ruviia (ADR-012).
 - 2026-12-06: Lisensi diputuskan: Apache-2.0 untuk seluruh repo (ADR-013, Q2).
