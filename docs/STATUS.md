@@ -41,7 +41,7 @@
 
 ## Catatan & masalah terbuka
 
-- (kosong)
+- [ ] **Saldo akun negatif:** transfer tidak boleh membuat saldo akun sumber minus. Pengeluaran masih boleh membuat saldo minus, tetapi perlu perhatian di akhir hari untuk memvalidasi penyebabnya. Dicatat sebagai temuan global; belum diimplementasikan.
 
 ## Log perubahan status
 
