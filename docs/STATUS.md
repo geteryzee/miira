@@ -11,7 +11,7 @@
 | Setup paket dokumen & prompt | Selesai | Keputusan dikunci 2026-12-06 |
 | Rules & skills (Claude Code) | Belum mulai | `prompts/claude-code/01`, `02` |
 | M0 Bootstrap | Selesai | Build/test lokal dan CI core, Android, Web, serta server berhasil |
-| M1 Core | Belum mulai | |
+| M1 Core | Selesai | Parser, perhitungan, event/HLC, JSONL, merge deterministik; test JVM/JS lulus |
 | M2 Android offline | Belum mulai | |
 | M3 Rilis pribadi | Belum mulai | |
 | Pakai sendiri ≥ 2 minggu | Belum mulai | |
@@ -47,6 +47,7 @@
 
 - 2026-12-06: Audit M0 dijalankan. Core test, Android assembleDebug, Web build/typecheck, Go test/build/vet, dan sinkron design token berhasil; CI GitHub belum dijalankan.
 - 2026-12-06: M0 selesai setelah CI core, Android, Web, dan server berhasil. Workflow Web diperbaiki agar pnpm dipasang sebelum digunakan.
+- 2026-12-06: M1 Core selesai: parser nominal/kategori, jatah dan carry, dompet/recount, bensin, model event/HLC, codec JSONL, merge deterministik, dan snapshot. `:core:allTests` serta distribusi JS produksi berhasil.
 - 2026-12-06: Dokumen awal, ADR-001–011, dan prompt dibuat.
 - 2026-12-06: Nama aplikasi & proyek ditetapkan: ruviia (ADR-012).
 - 2026-12-06: Lisensi diputuskan: Apache-2.0 untuk seluruh repo (ADR-013, Q2).

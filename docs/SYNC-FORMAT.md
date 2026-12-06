@@ -52,16 +52,19 @@ Status: **DRAF v1, TERKUNCI SECARA PRINSIP.** Detail field boleh disempurnakan s
 | `data` | isi sesuai jenis |
 
 Uang selalu **bilangan bulat rupiah**. Waktu transaksi memakai ISO 8601 dengan offset zona waktu (mis. `2026-12-06T12:30:00+07:00`).
+HLC ditulis sebagai timestamp UTC milidetik, counter logis, lalu device ID:
+`2026-12-06T12:30:15.123Z-0003-<deviceId>`. Event di file JSONL dibaca/ditulis satu event per
+baris; `seq` positif dan naik per perangkat.
 
 ## 4. Jenis event (v1)
 
 | `type` | `data` utama |
 |---|---|
-| `tx.created` | `txId`, `amount`, `kind` (`expense`/`income`), `account`, `category`, `note`, `tags[]`, `occurredAt`, `source` (`manual`/`quick`/`screenshot`/`notification`/`recount`), `sourceRef?`, `fuel?` (`liters?`, `litersEstimated`, `odometer?`, `full?`) |
-| `tx.updated` | `txId`, field yang berubah saja |
+| `tx.created` | `txId`, `amount` (rupiah integer positif), `kind` (`expense`/`income`), `account`, `category`, `note`, `tags[]`, `occurredAt`, `source` (`manual`/`quick`/`screenshot`/`notification`/`recount`), `sourceRef?`, `fuel?` (`liters?` angka desimal, `litersEstimated`, `odometer?` km, `full?`). Core menyimpan liter sebagai mililiter integer. |
+| `tx.updated` | `txId`, field transaksi yang berubah saja; aturan LWW berlaku per field |
 | `tx.deleted` | `txId` |
 | `transfer.created` | `transferId`, `from`, `to`, `amount`, `occurredAt`, `note?` |
-| `cash.recounted` | `account`, `countedAmount`, `recordedAmount`, `diffTxId` (transaksi "tunai tak tercatat" yang dibuat) |
+| `cash.recounted` | `account`, `countedAmount`, `recordedAmount`, `diffTxId` (transaksi "tunai tak tercatat" yang dibuat), `occurredAt?` |
 | `setting.changed` | `key`, `value` (mis. `allowance.daily`, `fuel.pricePerLiter` dengan `effectiveFrom`) |
 | `category.upserted` | `categoryId`, `name`, `keywords[]`, `daily` (masuk jatah harian?) |
 | `route.upserted` | `routeId`, `name`, `km` |
@@ -71,14 +74,19 @@ Uang selalu **bilangan bulat rupiah**. Waktu transaksi memakai ISO 8601 dengan o
 1. Kumpulkan semua event dari semua perangkat dan buang duplikat berdasarkan `id`.
 2. Urutkan berdasarkan `hlc`, lalu `dev`, lalu `seq`.
 3. Terapkan berurutan:
-   - Edit atau hapus pada `txId` yang sama → yang `hlc`-nya lebih besar menang (last-writer-wins per field).
-   - `tx.deleted` menghapus transaksi. Edit yang datang setelah penghapusan (berdasarkan `hlc`) diabaikan.
+   - `tx.updated` memakai last-writer-wins per field berdasarkan urutan event tersebut.
+   - `tx.deleted` membuat tombstone; transaksi dihapus dan update atau create susulan dengan
+     `txId` sama tidak menghidupkannya kembali.
    - `setting.changed` → last-writer-wins per `key`.
-4. Event dengan `type` yang tidak dikenal **disimpan tapi diabaikan** (lihat §7).
+   - `cash.recounted` membuat transaksi koreksi bernilai selisih jika selisih tidak nol.
+4. Event dengan `type` yang tidak dikenal **dipertahankan di JSONL tapi diabaikan saat menghitung
+   state** (lihat §7).
 
 ## 6. Snapshot
 
 - Berisi state ringkas per bulan (saldo akun, total per kategori, daftar transaksi) plus `basedOn: { "<deviceId>": <seq terakhir> }`.
+- State cache mencakup versi field/tombstone yang dibutuhkan agar event susulan menghasilkan state
+  yang sama dengan merge dari seluruh event.
 - Boleh ditulis oleh perangkat mana pun. Saat membaca, pilih snapshot yang `basedOn`-nya paling lengkap, lalu terapkan event setelahnya.
 - Snapshot adalah **cache**. Jika rusak atau bertentangan, buang dan bangun ulang dari event.
 
