@@ -39,6 +39,9 @@ internal fun MergedState.accountsForUi(): List<AccountDefinition> {
     return definitions.values.sortedBy(AccountDefinition::name)
 }
 
+internal fun MergedState.managedAccountsForUi(): List<AccountDefinition> =
+    accountsForUi().filter { it.id == "tunai" || it.id in accounts }
+
 internal fun MergedState.defaultAccountId(accounts: List<AccountDefinition>): String {
     val configured = (settings[DEFAULT_ACCOUNT_SETTING] as? SettingValue.Text)?.value
     return configured?.takeIf { id -> accounts.any { it.id == id } } ?: "tunai"

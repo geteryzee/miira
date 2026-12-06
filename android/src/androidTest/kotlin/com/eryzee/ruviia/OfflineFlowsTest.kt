@@ -3,6 +3,7 @@ package com.eryzee.ruviia
 import android.os.SystemClock
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -22,6 +23,7 @@ import com.eryzee.ruviia.core.AccountDefinition
 import com.eryzee.ruviia.core.AccountKind
 import com.eryzee.ruviia.core.SettingValue
 import com.eryzee.ruviia.core.TransactionKind
+import com.eryzee.ruviia.core.TransactionSource
 import com.eryzee.ruviia.core.calculateAccountBalance
 import com.eryzee.ruviia.core.calculateDailySpend
 import com.eryzee.ruviia.data.OfflineLedgerRepository
@@ -248,6 +250,110 @@ class OfflineFlowsTest {
             assertTrue(state.accounts.isEmpty())
         } finally {
             repository.close()
+        }
+    }
+
+    @Test
+    fun manualIncomeAddsToRegisteredAccountWithoutAffectingDailySpend() {
+        val repository = OfflineLedgerRepository(InstrumentationRegistry.getInstrumentation().targetContext)
+        try {
+            repository.upsertAccount(
+                AccountDefinition("bank-mandiri", "Mandiri", AccountKind.BANK, listOf("mandiri")),
+            )
+            assertTrue(runCatching {
+                repository.addIncome(100_000L, "unknown", "Saldo awal")
+            }.isFailure)
+            assertTrue(repository.snapshot().events.none { it.type == "tx.created" })
+
+            val transactionId = repository.addIncome(100_000L, "mandiri", "Saldo awal")
+            val state = repository.snapshot().state
+            val income = state.transactions.getValue(transactionId)
+
+            assertEquals(TransactionKind.INCOME, income.kind)
+            assertEquals(TransactionSource.MANUAL, income.source)
+            assertEquals("bank-mandiri", income.account)
+            assertEquals("pemasukan", income.category)
+            assertEquals(
+                100_000L,
+                calculateAccountBalance("bank-mandiri", state.transactions.values, state.transfers.values),
+            )
+            assertEquals(
+                0L,
+                calculateDailySpend("2026-12-06", state.transactions.values, setOf("makan", "jajan")),
+            )
+        } finally {
+            repository.close()
+        }
+    }
+
+    @Test
+    fun incomeMenuAddsMoneyToTheSelectedAccount() {
+        scenario.close()
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val repository = OfflineLedgerRepository(context)
+        try {
+            repository.upsertAccount(
+                AccountDefinition("bank-mandiri", "Mandiri", AccountKind.BANK, listOf("mandiri")),
+            )
+        } finally {
+            repository.close()
+        }
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+
+        composeRule.waitUntil(timeoutMillis = 2_000L) {
+            composeRule.onAllNodesWithText("Pemasukan").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNode(hasText("Pemasukan") and hasClickAction()).performClick()
+        composeRule.onNodeWithText("Tunai · Tunai").performClick()
+        composeRule.onNodeWithTag("account-option-bank-mandiri").performClick()
+        composeRule.onNodeWithText("Nominal pemasukan (rupiah)").performTextInput("150000")
+        composeRule.onNodeWithText("Catatan (opsional)").performTextInput("Saldo awal")
+        composeRule.onNodeWithText("Simpan pemasukan").performClick()
+
+        composeRule.onNodeWithText("Dompet").performClick()
+        composeRule.waitUntil(timeoutMillis = 2_000L) {
+            composeRule.onAllNodesWithText("Rp 150.000").fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    @Test
+    fun transferDropdownsUseRegisteredAccountsAndSaveCanonicalIds() {
+        scenario.close()
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val repository = OfflineLedgerRepository(context)
+        try {
+            repository.upsertAccount(
+                AccountDefinition("bank-mandiri", "Mandiri", AccountKind.BANK, listOf("mandiri")),
+            )
+            repository.addIncome(100_000L, "bank-mandiri", "Saldo awal")
+        } finally {
+            repository.close()
+        }
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+
+        composeRule.waitUntil(timeoutMillis = 2_000L) {
+            composeRule.onAllNodesWithText("Dompet").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("Dompet").performClick()
+        composeRule.onNodeWithTag("wallet_screen_list")
+            .performScrollToNode(hasText("Transfer antar akun"))
+        composeRule.onNodeWithText("Tunai · Tunai").performScrollTo().performClick()
+        composeRule.onNodeWithTag("account-option-bank-mandiri").performClick()
+        composeRule.onNodeWithText("Nominal (rupiah)").performTextInput("25000")
+        composeRule.onNodeWithText("Simpan transfer").performScrollTo().performClick()
+
+        composeRule.waitUntil(timeoutMillis = 2_000L) {
+            composeRule.onAllNodesWithText("Rp 75.000").fetchSemanticsNodes().isNotEmpty()
+        }
+        scenario.close()
+
+        val savedRepository = OfflineLedgerRepository(context)
+        try {
+            val transfer = savedRepository.snapshot().state.transfers.values.single()
+            assertEquals("bank-mandiri", transfer.from)
+            assertEquals("tunai", transfer.to)
+        } finally {
+            savedRepository.close()
         }
     }
 

@@ -2,6 +2,7 @@ package com.eryzee.ruviia.ui
 
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,6 +18,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -336,6 +339,153 @@ internal fun HistoryScreen(
 }
 
 @Composable
+internal fun IncomeScreen(
+    state: MergedState,
+    busy: Boolean,
+    undoAvailable: Boolean,
+    onSave: (String, Long, String?, () -> Unit) -> Unit,
+    onUndo: () -> Unit,
+) {
+    val accounts = state.managedAccountsForUi()
+    val accountIds = accounts.map(AccountDefinition::id)
+    val defaultAccountId = state.defaultAccountId(accounts)
+    var selectedAccountId by remember(accountIds, defaultAccountId) {
+        mutableStateOf(defaultAccountId)
+    }
+    var amountInput by remember { mutableStateOf("") }
+    var note by remember { mutableStateOf("") }
+    var formError by remember { mutableStateOf(false) }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(Tokens.Spacing.lg),
+        verticalArrangement = Arrangement.spacedBy(Tokens.Spacing.sm),
+    ) {
+        item {
+            Text(stringResource(R.string.income_title), style = MaterialTheme.typography.headlineSmall)
+            Text(
+                stringResource(R.string.income_description),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+        item {
+            AccountDropdown(
+                label = stringResource(R.string.income_account_label),
+                accounts = accounts,
+                selectedAccountId = selectedAccountId,
+                enabled = !busy,
+                onSelected = { selectedAccountId = it; formError = false },
+            )
+        }
+        item {
+            OutlinedTextField(
+                value = amountInput,
+                onValueChange = { amountInput = it.filter(Char::isDigit); formError = false },
+                label = { Text(stringResource(R.string.income_amount_label)) },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                visualTransformation = RupiahDigitGroupingTransformation,
+                singleLine = true,
+                enabled = !busy,
+                isError = formError,
+            )
+            if (formError) {
+                Text(stringResource(R.string.invalid_amount), color = MaterialTheme.colorScheme.error)
+            }
+        }
+        item {
+            OutlinedTextField(
+                value = note,
+                onValueChange = { note = it },
+                label = { Text(stringResource(R.string.note_optional)) },
+                singleLine = true,
+                enabled = !busy,
+            )
+        }
+        item {
+            Button(
+                onClick = {
+                    val amount = amountInput.toLongOrNull()
+                    if (amount == null || amount <= 0L) {
+                        formError = true
+                    } else {
+                        onSave(selectedAccountId, amount, note.trim().ifEmpty { null }) {
+                            amountInput = ""
+                            note = ""
+                            formError = false
+                        }
+                    }
+                },
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text(stringResource(R.string.income_save)) }
+            if (undoAvailable) {
+                TextButton(onClick = onUndo, enabled = !busy) {
+                    Text(stringResource(R.string.undo_last_transaction))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AccountDropdown(
+    label: String,
+    accounts: List<AccountDefinition>,
+    selectedAccountId: String?,
+    enabled: Boolean,
+    onSelected: (String) -> Unit,
+) {
+    var expanded by remember(label) { mutableStateOf(false) }
+    val selectedAccount = accounts.firstOrNull { it.id == selectedAccountId }
+    val selectedLabel = if (selectedAccount == null) {
+        stringResource(R.string.account_select_placeholder)
+    } else {
+        accountOptionLabel(selectedAccount)
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(Tokens.Spacing.xs)) {
+        Text(label, style = MaterialTheme.typography.bodyMedium)
+        Box(modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(
+                onClick = { expanded = !expanded },
+                enabled = enabled && accounts.isNotEmpty(),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    selectedLabel,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(stringResource(R.string.account_dropdown_indicator))
+            }
+            DropdownMenu(
+                expanded = expanded,
+                onDismissRequest = { expanded = false },
+            ) {
+                accounts.forEach { account ->
+                    DropdownMenuItem(
+                        modifier = Modifier.testTag("account-option-${account.id}"),
+                        text = { Text(accountOptionLabel(account)) },
+                        onClick = {
+                            onSelected(account.id)
+                            expanded = false
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun accountOptionLabel(account: AccountDefinition): String =
+    stringResource(
+        R.string.account_option_label,
+        accountName(account),
+        accountKindName(account.kind),
+    )
+
+@Composable
 private fun TransactionRow(
     transaction: Transaction,
     busy: Boolean,
@@ -422,7 +572,7 @@ private fun EditTransactionDialog(
 internal fun WalletScreen(
     state: MergedState,
     busy: Boolean,
-    onTransfer: (String, String, Long, String?) -> Unit,
+    onTransfer: (String, String, Long, String?, () -> Unit) -> Unit,
     onRecount: (Long) -> Unit,
     onAccountUpsert: (AccountDefinition, () -> Unit) -> Unit,
     onAccountDelete: (String, () -> Unit) -> Unit,
@@ -430,15 +580,25 @@ internal fun WalletScreen(
 ) {
     val accounts = state.accountsForUi()
     val defaultAccountId = state.defaultAccountId(accounts)
+    val transferAccounts = state.managedAccountsForUi()
+    val transferAccountIds = transferAccounts.map(AccountDefinition::id)
+    val defaultTransferSource = state.defaultAccountId(transferAccounts)
+    val defaultTransferDestination = if (defaultTransferSource == "tunai") {
+        transferAccounts.firstOrNull { it.id != defaultTransferSource }?.id
+    } else {
+        "tunai"
+    }
     var addingAccount by remember { mutableStateOf(false) }
     var editingAccount by remember { mutableStateOf<AccountDefinition?>(null) }
-    var from by remember { mutableStateOf("bca") }
-    var to by remember { mutableStateOf("tunai") }
+    var from by remember(transferAccountIds, defaultTransferSource) { mutableStateOf(defaultTransferSource) }
+    var to by remember(transferAccountIds, defaultTransferSource) { mutableStateOf(defaultTransferDestination) }
     var transferAmount by remember { mutableStateOf("") }
     var transferNote by remember { mutableStateOf("") }
     var countedAmount by remember { mutableStateOf("") }
-    var formError by remember { mutableStateOf(false) }
+    var transferAmountError by remember { mutableStateOf(false) }
+    var recountError by remember { mutableStateOf(false) }
     val cashBalance = calculateAccountBalance("tunai", state.transactions.values, state.transfers.values)
+    val destinationAccounts = transferAccounts.filter { it.id != from }
 
     LazyColumn(
         modifier = Modifier.fillMaxWidth().testTag("wallet_screen_list"),
@@ -519,30 +679,45 @@ internal fun WalletScreen(
         item {
             HorizontalDivider(modifier = Modifier.padding(vertical = Tokens.Spacing.sm))
             Text(stringResource(R.string.transfer_title), style = MaterialTheme.typography.titleMedium)
-            OutlinedTextField(
-                value = from,
-                onValueChange = { from = it },
-                label = { Text(stringResource(R.string.transfer_from)) },
-                singleLine = true,
+            AccountDropdown(
+                label = stringResource(R.string.transfer_from),
+                accounts = transferAccounts,
+                selectedAccountId = from,
                 enabled = !busy,
+                onSelected = { selected ->
+                    from = selected
+                    if (to == selected) {
+                        to = transferAccounts.firstOrNull { it.id != selected }?.id
+                    }
+                },
             )
-            OutlinedTextField(
-                value = to,
-                onValueChange = { to = it },
-                label = { Text(stringResource(R.string.transfer_to)) },
-                singleLine = true,
+            AccountDropdown(
+                label = stringResource(R.string.transfer_to),
+                accounts = destinationAccounts,
+                selectedAccountId = to,
                 enabled = !busy,
+                onSelected = { to = it },
             )
+            if (destinationAccounts.isEmpty()) {
+                Text(
+                    stringResource(R.string.transfer_no_other_account),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
             OutlinedTextField(
                 value = transferAmount,
-                onValueChange = { transferAmount = it.filter(Char::isDigit); formError = false },
+                onValueChange = { transferAmount = it.filter(Char::isDigit); transferAmountError = false },
                 label = { Text(stringResource(R.string.amount_label)) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 visualTransformation = RupiahDigitGroupingTransformation,
                 singleLine = true,
                 enabled = !busy,
-                isError = formError,
+                isError = transferAmountError,
             )
+            if (transferAmountError) {
+                Text(stringResource(R.string.invalid_amount), color = MaterialTheme.colorScheme.error)
+            }
             OutlinedTextField(
                 value = transferNote,
                 onValueChange = { transferNote = it },
@@ -553,14 +728,17 @@ internal fun WalletScreen(
             Button(
                 onClick = {
                     val amount = transferAmount.toLongOrNull()
-                    if (amount == null || amount <= 0L || from.isBlank() || to.isBlank() || from == to) {
-                        formError = true
-                    } else {
-                        onTransfer(from.trim(), to.trim(), amount, transferNote.trim().ifEmpty { null })
-                        transferAmount = ""
+                    val destination = to
+                    if (amount == null || amount <= 0L) {
+                        transferAmountError = true
+                    } else if (destination != null) {
+                        onTransfer(from, destination, amount, transferNote.trim().ifEmpty { null }) {
+                            transferAmount = ""
+                            transferNote = ""
+                        }
                     }
                 },
-                enabled = !busy,
+                enabled = !busy && to != null,
             ) { Text(stringResource(R.string.save_transfer)) }
         }
         item {
@@ -569,20 +747,20 @@ internal fun WalletScreen(
             Text(stringResource(R.string.cash_recorded_balance, formatCurrency(cashBalance)))
             OutlinedTextField(
                 value = countedAmount,
-                onValueChange = { countedAmount = it.filter(Char::isDigit); formError = false },
+                onValueChange = { countedAmount = it.filter(Char::isDigit); recountError = false },
                 label = { Text(stringResource(R.string.cash_counted_amount)) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 visualTransformation = RupiahDigitGroupingTransformation,
                 singleLine = true,
                 enabled = !busy,
-                isError = formError,
+                isError = recountError,
             )
-            if (formError) Text(stringResource(R.string.invalid_amount), color = MaterialTheme.colorScheme.error)
+            if (recountError) Text(stringResource(R.string.invalid_amount), color = MaterialTheme.colorScheme.error)
             Button(
                 onClick = {
                     val amount = countedAmount.toLongOrNull()
                     if (amount == null || amount < 0L) {
-                        formError = true
+                        recountError = true
                     } else {
                         onRecount(amount)
                         countedAmount = ""
@@ -978,6 +1156,17 @@ private fun carryOption(
 
 @Composable
 private fun TransactionSummary(transaction: Transaction) {
+    val category = if (transaction.kind == TransactionKind.INCOME) {
+        stringResource(R.string.income_title)
+    } else {
+        transaction.category
+    }
+    val formattedAmount = formatCurrency(transaction.amount)
+    val amount = if (transaction.kind == TransactionKind.INCOME) {
+        stringResource(R.string.income_amount_positive, formattedAmount)
+    } else {
+        formattedAmount
+    }
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -986,13 +1175,21 @@ private fun TransactionSummary(transaction: Transaction) {
         Column(modifier = Modifier.weight(1f)) {
             Text(transaction.note.ifBlank { stringResource(R.string.no_note) }, style = MaterialTheme.typography.bodyLarge)
             Text(
-                stringResource(R.string.transaction_metadata, transaction.category, transaction.account),
+                stringResource(R.string.transaction_metadata, category, transaction.account),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         Spacer(modifier = Modifier.width(Tokens.Spacing.sm))
-        Text(formatCurrency(transaction.amount), style = MaterialTheme.typography.titleMedium)
+        Text(
+            amount,
+            style = MaterialTheme.typography.titleMedium,
+            color = if (transaction.kind == TransactionKind.INCOME) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.onSurface
+            },
+        )
     }
 }
 
@@ -1102,6 +1299,48 @@ private fun HomeLargeFontPreview() {
             onSave = { _, _, _ -> },
             onUndo = {},
             onNavigateToHistory = {},
+        )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun IncomeLightPreview() {
+    RuviiaTheme(darkTheme = false) {
+        IncomeScreen(
+            state = MergedState(),
+            busy = false,
+            undoAvailable = false,
+            onSave = { _, _, _, _ -> },
+            onUndo = {},
+        )
+    }
+}
+
+@Preview(showBackground = true, uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun IncomeDarkPreview() {
+    RuviiaTheme(darkTheme = true) {
+        IncomeScreen(
+            state = MergedState(),
+            busy = false,
+            undoAvailable = false,
+            onSave = { _, _, _, _ -> },
+            onUndo = {},
+        )
+    }
+}
+
+@Preview(showBackground = true, fontScale = 1.5f)
+@Composable
+private fun IncomeLargeFontPreview() {
+    RuviiaTheme {
+        IncomeScreen(
+            state = MergedState(),
+            busy = false,
+            undoAvailable = false,
+            onSave = { _, _, _, _ -> },
+            onUndo = {},
         )
     }
 }

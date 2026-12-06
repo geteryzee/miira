@@ -100,3 +100,17 @@ Setiap keputusan yang mengubah arah proyek dicatat di sini. Format: konteks → 
 **Keputusan:** Top-up ke e-wallet milik sendiri dicatat sebagai transfer ke akun e-wallet yang sudah terdaftar. Top-up ke e-wallet orang lain dicatat sebagai satu pengeluaran biasa dari akun sumber. Top-up kartu uang elektronik seperti Flazz, e-money, Brizzi, dan e-toll juga dicatat sebagai satu pengeluaran biasa; saldo kartu tidak dilacak. Transfer hanya boleh memakai akun terdaftar (akun tunai bawaan tetap tersedia), dan input ID/nama/alias disimpan sebagai ID akun kanonis.
 **Alternatif ditolak:** Mencatat seluruh top-up sebagai pengeluaran (top-up e-wallet sendiri akan dihitung ganda ketika pembelian berikutnya dicatat); melacak saldo kartu uang elektronik (menambah akun dan kompleksitas yang tidak dibutuhkan).
 **Konsekuensi:** Transfer ke e-wallet sendiri tidak menambah pengeluaran harian; pembelian berikutnya dicatat sebagai pengeluaran dari e-wallet. Top-up ke orang lain atau kartu uang elektronik memakai alur pengeluaran biasa. Tidak ada jenis event sync baru: aturan memakai event transfer dan transaksi yang sudah ada.
+
+## ADR-017 — Pemasukan dan saldo awal per akun
+**Status:** Terkunci (2026-12-06)
+**Konteks:** Pengguna perlu memasukkan saldo awal ke setiap dompet, serta mencatat pemasukan yang diterima melalui tunai, bank, atau e-wallet.
+**Keputusan:** Sediakan menu Pemasukan untuk mencatat nominal ke satu akun yang terdaftar. Setiap penyimpanan menjadi transaksi berjenis pemasukan; transaksi yang sama dapat dipakai untuk mencatat saldo awal dan pemasukan berikutnya. Pemasukan menambah saldo akun dan tidak dihitung sebagai pengeluaran harian.
+**Alternatif ditolak:** Mengubah saldo langsung tanpa event (mengurangi keterlacakan dan konsistensi sync); memakai transfer sebagai pemasukan (transfer harus selalu punya akun asal dan tujuan).
+**Konsekuensi:** Riwayat mencatat pemasukan sebagai transaksi biasa dengan jenis `income`; format event yang ada sudah mendukungnya, sehingga tidak ada perubahan skema sync.
+
+## ADR-018 — Pemilihan akun melalui dropdown
+**Status:** Terkunci (2026-12-06)
+**Konteks:** Input teks bebas untuk akun transfer mudah salah ketik dan tidak membantu pengguna melihat akun yang tersedia.
+**Keputusan:** Pemilihan akun tujuan pemasukan serta akun sumber dan tujuan transfer dilakukan melalui dropdown yang diisi dari akun terdaftar di Dompet, termasuk akun Tunai bawaan. Akun historis yang belum didaftarkan tidak ditawarkan. Guard penghapusan akun yang sudah dipakai atau saldonya tidak nol tetap berlaku.
+**Alternatif ditolak:** Mempertahankan teks bebas (rawan salah ketik); membuat akun otomatis dari teks (berisiko mencatat saldo ke akun yang tidak dimaksud).
+**Konsekuensi:** Untuk memakai akun historis yang belum didefinisikan pada transfer/pemasukan, pengguna perlu mendaftarkannya di Dompet terlebih dahulu. Bentuk event dan aturan merge tidak berubah.

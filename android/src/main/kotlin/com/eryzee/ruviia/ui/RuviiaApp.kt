@@ -35,6 +35,7 @@ internal typealias LedgerSubmit = (LedgerAction, (String?) -> Unit) -> Unit
 
 private enum class LedgerPage {
     HOME,
+    INCOME,
     HISTORY,
     WALLET,
     FUEL,
@@ -162,6 +163,23 @@ internal fun RuviiaApp(
                             },
                             onNavigateToHistory = { page = LedgerPage.HISTORY },
                         )
+                        LedgerPage.INCOME -> IncomeScreen(
+                            state = current.state,
+                            busy = busy,
+                            undoAvailable = undoTransactionId != null,
+                            onSave = { account, amount, note, onSaved ->
+                                submit({ repository -> repository.addIncome(amount, account, note) }) { id ->
+                                    undoTransactionId = id
+                                    onSaved()
+                                }
+                            },
+                            onUndo = {
+                                val transactionId = undoTransactionId ?: return@IncomeScreen
+                                submit({ repository -> repository.undoTransaction(transactionId); null }) {
+                                    undoTransactionId = null
+                                }
+                            },
+                        )
                         LedgerPage.HISTORY -> HistoryScreen(
                             state = current.state,
                             busy = busy,
@@ -175,8 +193,10 @@ internal fun RuviiaApp(
                         LedgerPage.WALLET -> WalletScreen(
                             state = current.state,
                             busy = busy,
-                            onTransfer = { from, to, amount, note ->
-                                submit({ repository -> repository.createTransfer(from, to, amount, note); null }) {}
+                            onTransfer = { from, to, amount, note, onSaved ->
+                                submit({ repository -> repository.createTransfer(from, to, amount, note); null }) {
+                                    onSaved()
+                                }
                             },
                             onRecount = { amount ->
                                 submit({ repository -> repository.recountCash("tunai", amount); null }) {}
@@ -218,6 +238,7 @@ internal fun RuviiaApp(
 @Composable
 private fun LedgerPage.label(): String = when (this) {
     LedgerPage.HOME -> stringResource(R.string.nav_home)
+    LedgerPage.INCOME -> stringResource(R.string.nav_income)
     LedgerPage.HISTORY -> stringResource(R.string.nav_history)
     LedgerPage.WALLET -> stringResource(R.string.nav_wallet)
     LedgerPage.FUEL -> stringResource(R.string.nav_fuel)

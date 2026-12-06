@@ -103,6 +103,32 @@ class OfflineLedgerRepository(context: Context) : SQLiteOpenHelper(
     }
 
     @Synchronized
+    fun addIncome(amount: Long, account: String, note: String?): String {
+        require(amount > 0L) { "Nominal pemasukan harus lebih dari nol." }
+        val targetAccount = resolveAccountId(account, "penerima pemasukan", snapshot().state)
+        val context = nextContext()
+        val transactionId = ulid.next()
+        append(
+            SyncEventFactory.transactionCreated(
+                eventId = ulid.next(),
+                deviceId = context.deviceId,
+                sequence = context.sequence,
+                clock = context.clock,
+                transactionId = transactionId,
+                amount = amount,
+                kind = TransactionKind.INCOME,
+                account = targetAccount,
+                category = INCOME_CATEGORY,
+                note = note?.trim().orEmpty(),
+                tags = emptyList(),
+                occurredAt = nowWithOffset(),
+                source = TransactionSource.MANUAL,
+            ),
+        )
+        return transactionId
+    }
+
+    @Synchronized
     fun undoTransaction(transactionId: String) {
         val context = nextContext()
         append(
@@ -139,8 +165,8 @@ class OfflineLedgerRepository(context: Context) : SQLiteOpenHelper(
     @Synchronized
     fun createTransfer(from: String, to: String, amount: Long, note: String?) {
         val state = snapshot().state
-        val sourceAccount = resolveTransferAccount(from, "sumber", state)
-        val destinationAccount = resolveTransferAccount(to, "tujuan", state)
+        val sourceAccount = resolveAccountId(from, "sumber transfer", state)
+        val destinationAccount = resolveAccountId(to, "tujuan transfer", state)
         require(sourceAccount != destinationAccount) {
             "Akun sumber dan tujuan transfer harus berbeda."
         }
@@ -385,13 +411,13 @@ class OfflineLedgerRepository(context: Context) : SQLiteOpenHelper(
 
     private fun nowWithOffset(): String = OffsetDateTime.now().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
 
-    private fun resolveTransferAccount(
+    private fun resolveAccountId(
         rawAccount: String,
         role: String,
         state: MergedState,
     ): String {
         val account = rawAccount.trim()
-        require(account.isNotEmpty()) { "Akun $role transfer harus diisi." }
+        require(account.isNotEmpty()) { "Akun $role harus diisi." }
 
         val matches = state.accounts.values.filter { definition ->
             definition.id.equals(account, ignoreCase = true) ||
@@ -403,9 +429,9 @@ class OfflineLedgerRepository(context: Context) : SQLiteOpenHelper(
         }
         require(matches.size == 1) {
             if (matches.isEmpty()) {
-                "Akun $role transfer belum terdaftar di Dompet."
+                "Akun $role belum terdaftar di Dompet."
             } else {
-                "Akun $role transfer ambigu. Gunakan ID atau alias yang unik."
+                "Akun $role ambigu. Gunakan ID atau alias yang unik."
             }
         }
         return matches.single().id
@@ -422,6 +448,7 @@ class OfflineLedgerRepository(context: Context) : SQLiteOpenHelper(
         const val DATABASE_VERSION = 1
         const val DEVICE_ID_KEY = "deviceId"
         const val CASH_ACCOUNT_ID = "tunai"
+        const val INCOME_CATEGORY = "pemasukan"
         const val DEFAULT_ACCOUNT_SETTING = "account.default"
         val accountAliasPattern = Regex("""[A-Za-z0-9_-]+""")
         val HLC_FORMAT: DateTimeFormatter =
