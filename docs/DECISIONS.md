@@ -114,3 +114,10 @@ Setiap keputusan yang mengubah arah proyek dicatat di sini. Format: konteks → 
 **Keputusan:** Pemilihan akun tujuan pemasukan serta akun sumber dan tujuan transfer dilakukan melalui dropdown yang diisi dari akun terdaftar di Dompet, termasuk akun Tunai bawaan. Akun historis yang belum didaftarkan tidak ditawarkan. Guard penghapusan akun yang sudah dipakai atau saldonya tidak nol tetap berlaku.
 **Alternatif ditolak:** Mempertahankan teks bebas (rawan salah ketik); membuat akun otomatis dari teks (berisiko mencatat saldo ke akun yang tidak dimaksud).
 **Konsekuensi:** Untuk memakai akun historis yang belum didefinisikan pada transfer/pemasukan, pengguna perlu mendaftarkannya di Dompet terlebih dahulu. Bentuk event dan aturan merge tidak berubah.
+
+## ADR-019 — Kategori bawaan pengeluaran
+**Status:** Terkunci (2026-12-06)
+**Konteks:** Kategori bawaan perlu mencakup penggunaan kopi, produk digital, langganan, dan pengeluaran lain-lain tanpa menghilangkan kategori Transport yang sudah ada.
+**Keputusan:** Pertahankan kategori harian Makan, Jajan, Transport, Bensin, dan Parkir; pindahkan kata kunci `kopi` dari Makan ke kategori Kopi yang juga termasuk jatah harian. Tambahkan Produk Digital, Langganan & Subskripsi, dan Lain-lain sebagai kategori yang tidak masuk jatah harian secara default.
+**Alternatif ditolak:** Menghapus Transport (akan mengubah pilihan kategori transaksi lama); menggabungkan kopi ke Makan (tidak memberi pilihan kategori terpisah); memasukkan kategori non-harian ke jatah harian secara default.
+**Konsekuensi:** Tebakan kata kunci dapat memilih kategori baru, tetapi kategori tidak mengubah bentuk event atau aturan merge. Pengguna tetap dapat mengoreksi tebakan kategori saat mencatat transaksi.

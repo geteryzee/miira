@@ -48,11 +48,12 @@ Asumsi: mayoritas pengguna memakai Android dan punya akun Google. Pengguna iPhon
 - Satu kotak teks. Contoh input: `bakso 15rb`, `parkir 2k`, `makan siang 25.000`, `bensin 30rb`, `bensin 50rb 3,2L odo 12450 penuh`.
 - Parser nominal Indonesia: `rb`, `ribu`, `k`, `jt`, `juta`, desimal koma (`1,5jt`), pemisah ribuan titik (`15.000`). Aturan lengkap di `docs/ARCHITECTURE.md` §5.
 - Kategori ditebak dari kata kunci, dan bisa dikoreksi dengan satu tap.
+- Kategori bawaan: Makan, Jajan, Transport, Bensin, Parkir, Kopi, Produk Digital, Langganan & Subskripsi, dan Lain-lain.
 - Akun sumber dana: default `tunai`, bisa diganti (mis. `gopay`, `bca`).
 - Kriteria terima: dari membuka aplikasi sampai transaksi tersimpan ≤ 2 detik pada input umum.
 
 **F2. Sisa jatah hari ini**
-- Pengguna mengatur jatah harian untuk kategori "harian" (default: makan, jajan, transport, bensin, parkir).
+- Pengguna mengatur jatah harian untuk kategori "harian" (default: makan, jajan, transport, bensin, parkir, kopi). Produk Digital, Langganan & Subskripsi, dan Lain-lain tidak masuk jatah harian secara default.
 - Rumus: `sisa_hari_ini = jatah_dasar + carry_kemarin − terpakai_hari_ini`.
 - Carry boleh positif (hemat kemarin) atau negatif (overbudget kemarin). Ada opsi untuk mematikan carry atau membatasinya.
 - Ditampilkan besar di layar utama. Tersedia widget layar utama Android (boleh menyusul di Fase 2 kalau memperlambat MVP).

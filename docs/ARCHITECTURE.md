@@ -100,8 +100,9 @@ dihitung sebagai nominal.
 Nominal ambigu/invalid ditolak. Input bensin tanpa liter aktual menghasilkan perkiraan hanya jika
 harga per liter diberikan dari riwayat setting; harga tidak pernah ditanam di kode.
 
-Kategori bawaan yang ikut jatah harian: `makan`, `jajan`, `transport`, `bensin`, dan `parkir`.
-Tebakan memakai kata kunci kategori, dan memilih kata kunci paling awal di catatan. Liter
+Kategori bawaan yang ikut jatah harian: `makan`, `jajan`, `transport`, `bensin`, `parkir`, dan `kopi`.
+Kategori `produk-digital`, `langganan-subskripsi`, dan `lain-lain` tidak ikut jatah harian secara
+default. Tebakan memakai kata kunci kategori, dan memilih kata kunci paling awal di catatan. Liter
 disimpan di core sebagai bilangan bulat mililiter agar perhitungan deterministik.
 
 ## 6. Prinsip latency & efisiensi
