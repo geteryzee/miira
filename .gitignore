@@ -20,9 +20,11 @@ keystore.properties
 .gradle/
 **/build/
 .kotlin/
+kotlin-js-store/
 dist/
 node_modules/
 out/
+/server/server
 
 # === IDE / OS ===
 .idea/
