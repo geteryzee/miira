@@ -46,4 +46,29 @@ class SyncEventJsonCodecTest {
         assertTrue(encoded.contains("\"liters\":1.5"))
         assertEquals(event, SyncEventJsonCodec.decode(encoded))
     }
+
+    @Test
+    fun serializesAccountUpsertAndDeleteEventsForRoundTrip() {
+        val account = AccountDefinition("gopay-wallet", "GoPay", AccountKind.EWALLET, listOf("gopay", "go-pay"))
+        val events = listOf(
+            SyncEvent(
+                id = "account-upsert",
+                deviceId = "device-a",
+                sequence = 1,
+                clock = HybridLogicalClock("2026-12-06T12:00:00.000Z", 1, "device-a"),
+                type = "account.upserted",
+                data = AccountUpserted(account),
+            ),
+            SyncEvent(
+                id = "account-delete",
+                deviceId = "device-a",
+                sequence = 2,
+                clock = HybridLogicalClock("2026-12-06T12:00:01.000Z", 2, "device-a"),
+                type = "account.deleted",
+                data = AccountDeleted(account.id),
+            ),
+        )
+
+        assertEquals(events, SyncEventJsonCodec.decodeJsonl(SyncEventJsonCodec.encodeJsonl(events)))
+    }
 }

@@ -46,10 +46,18 @@ class EventMergerTest {
         val firstBatch = listOf(
             event("create", "device-a", 1, 1, TransactionCreated(transaction())),
             event("setting", "device-a", 2, 2, SettingChanged("allowance.daily", SettingValue.Amount(30_000L))),
+            event(
+                "account-create",
+                "device-a",
+                3,
+                3,
+                AccountUpserted(AccountDefinition("gopay", "GoPay", AccountKind.EWALLET, listOf("gopay"))),
+            ),
         )
         val laterEvents = listOf(
-            event("edit", "device-a", 3, 3, TransactionUpdated("tx-1", listOf(TransactionChange.Amount(20_000L)))),
-            event("delete", "device-b", 1, 4, TransactionDeleted("another-tx")),
+            event("edit", "device-a", 4, 4, TransactionUpdated("tx-1", listOf(TransactionChange.Amount(20_000L)))),
+            event("delete", "device-b", 1, 5, TransactionDeleted("another-tx")),
+            event("account-delete", "device-a", 5, 6, AccountDeleted("gopay")),
         )
 
         val snapshot = EventMerger.snapshot(firstBatch)
@@ -57,6 +65,29 @@ class EventMergerTest {
             EventMerger.merge(firstBatch + laterEvents),
             EventMerger.merge(laterEvents, snapshot),
         )
+    }
+
+    @Test
+    fun accountUpsertAndDeleteUseLastWriterWinsDeterministically() {
+        val account = AccountDefinition("gopay", "GoPay", AccountKind.EWALLET, listOf("gopay"))
+        val events = listOf(
+            event("account-create", "device-a", 1, 1, AccountUpserted(account)),
+            event("account-delete", "device-b", 1, 2, AccountDeleted(account.id)),
+            event(
+                "account-restore",
+                "device-c",
+                1,
+                3,
+                AccountUpserted(account.copy(name = "GoPay Utama")),
+            ),
+        )
+        val expected = EventMerger.merge(events)
+
+        listOf(1, 5, 19, 42).forEach { seed ->
+            assertEquals(expected, EventMerger.merge(events.shuffled(Random(seed))))
+        }
+        assertEquals(expected, EventMerger.merge(events + events.first()))
+        assertEquals("GoPay Utama", expected.accounts.getValue(account.id).name)
     }
 
     @Test
@@ -138,6 +169,8 @@ class EventMergerTest {
             is CashRecounted -> "cash.recounted"
             is SettingChanged -> "setting.changed"
             is CategoryUpserted -> "category.upserted"
+            is AccountUpserted -> "account.upserted"
+            is AccountDeleted -> "account.deleted"
             is RouteUpserted -> "route.upserted"
             is UnknownEventData -> "unknown"
         },

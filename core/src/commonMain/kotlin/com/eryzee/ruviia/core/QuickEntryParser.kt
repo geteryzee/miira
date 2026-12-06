@@ -7,6 +7,7 @@ data class ParsedQuickEntry(
     val tags: List<String>,
     val fuel: FuelInput?,
     val suggestedCategoryId: String?,
+    val accountWasExplicit: Boolean = false,
 )
 
 data class FuelInput(
@@ -28,6 +29,7 @@ enum class QuickEntryFailure {
     AMBIGUOUS_AMOUNT,
     MULTIPLE_AMOUNTS,
     INVALID_SPECIAL_TOKEN,
+    UNKNOWN_ACCOUNT,
 }
 
 object QuickEntryParser {
@@ -42,7 +44,12 @@ object QuickEntryParser {
     private val fullPattern = Regex("""\bpenuh\b""", RegexOption.IGNORE_CASE)
     private val fuelPattern = Regex("""\b(?:bensin|bbm|pertalite|pertamax)\b""", RegexOption.IGNORE_CASE)
 
-    fun parse(input: String, fuelPricePerLiter: Long? = null): QuickEntryResult {
+    fun parse(
+        input: String,
+        fuelPricePerLiter: Long? = null,
+        defaultAccount: String = "tunai",
+        accounts: List<AccountDefinition> = emptyList(),
+    ): QuickEntryResult {
         if (input.isBlank()) return QuickEntryResult.Failure(QuickEntryFailure.EMPTY_INPUT)
 
         val literMatches = literPattern.findAll(input).toList()
@@ -81,8 +88,16 @@ object QuickEntryParser {
             return QuickEntryResult.Failure(QuickEntryFailure.INVALID_SPECIAL_TOKEN)
         }
 
-        val account = accountPattern.findAll(input).map { it.groupValues[1].lowercase() }.firstOrNull()
-            ?: "tunai"
+        val accountAlias = accountPattern.find(input)?.groupValues?.get(1)?.lowercase()
+        val matchedAccount = accountAlias?.let { alias ->
+            accounts.firstOrNull { account ->
+                account.aliases.any { it.equals(alias, ignoreCase = true) }
+            }
+        }
+        if (accountAlias != null && matchedAccount == null) {
+            return QuickEntryResult.Failure(QuickEntryFailure.UNKNOWN_ACCOUNT)
+        }
+        val account = matchedAccount?.id ?: defaultAccount
         val tags = tagPattern.findAll(input).map { it.groupValues[1] }.toList()
         val note = removeTokens(input, numberMatches, literMatches, odometerMatches)
         val hasFuel = fuelPattern.containsMatchIn(input)
@@ -106,6 +121,7 @@ object QuickEntryParser {
                 tags = tags,
                 fuel = fuel,
                 suggestedCategoryId = CategoryGuesser.guess(note)?.id,
+                accountWasExplicit = accountAlias != null,
             ),
         )
     }

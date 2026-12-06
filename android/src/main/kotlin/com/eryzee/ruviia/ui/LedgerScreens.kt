@@ -33,11 +33,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import com.eryzee.ruviia.R
+import com.eryzee.ruviia.core.AccountDefinition
+import com.eryzee.ruviia.core.AccountKind
 import com.eryzee.ruviia.core.CategoryDefinition
 import com.eryzee.ruviia.core.CategoryGuesser
 import com.eryzee.ruviia.core.MergedState
@@ -73,31 +76,40 @@ internal fun HomeScreen(
     val state = snapshot.state
     val focusRequester = remember { FocusRequester() }
     val categories = state.categoriesForUi()
-    var selectedCategoryId by remember { mutableStateOf(CategoryGuesser.defaultCategories.first().id) }
-    var categoryWasSelected by remember { mutableStateOf(false) }
+    val accounts = state.accountsForUi()
+    val defaultAccountId = state.defaultAccountId(accounts)
+    var selectedCategoryId by remember { mutableStateOf<String?>(null) }
+    var selectedAccountId by remember(defaultAccountId) { mutableStateOf(defaultAccountId) }
     var input by remember { mutableStateOf("") }
     var parseError by remember { mutableStateOf<QuickEntryFailure?>(null) }
     val date = today()
     val fuelPrice = state.fuelPriceFor(date.toString())
+    val parsedInputResult = remember(input, fuelPrice, selectedAccountId, accounts) {
+        QuickEntryParser.parse(input, fuelPrice, selectedAccountId, accounts)
+    }
+    val parsedInput = (parsedInputResult as? QuickEntryResult.Success)?.entry
+    val parsedInputAccount = parsedInput?.takeIf { it.accountWasExplicit }?.account
     val allowance = state.dailyAllowanceFor(date)
     val recentTransactions = state.transactions.values.sortedByDescending(Transaction::occurredAt).take(5)
 
     LaunchedEffect(Unit) { focusRequester.requestFocus() }
 
     fun saveInput() {
-        when (val result = QuickEntryParser.parse(input, fuelPrice)) {
+        when (val result = QuickEntryParser.parse(input, fuelPrice, selectedAccountId, accounts)) {
             is QuickEntryResult.Failure -> parseError = result.reason
             is QuickEntryResult.Success -> {
                 parseError = null
-                val categoryId = if (categoryWasSelected) {
-                    selectedCategoryId
-                } else {
-                    CategoryGuesser.guess(result.entry.note, categories)
+                val categoryId = selectedCategoryId
+                    ?.takeIf { id -> categories.any { it.id == id } }
+                    ?: CategoryGuesser.guess(result.entry.note, categories)
                         ?.id
                         ?.takeIf { id -> categories.any { it.id == id } }
-                        ?: selectedCategoryId
+                    ?: return
+                onSave(result.entry, categoryId) {
+                    input = ""
+                    selectedAccountId = defaultAccountId
+                    selectedCategoryId = null
                 }
-                onSave(result.entry, categoryId) { input = "" }
             }
         }
     }
@@ -134,8 +146,8 @@ internal fun HomeScreen(
                 onValueChange = {
                     input = it
                     parseError = null
-                    categoryWasSelected = false
-                    val parsed = QuickEntryParser.parse(it, fuelPrice)
+                    selectedCategoryId = null
+                    val parsed = QuickEntryParser.parse(it, fuelPrice, selectedAccountId, accounts)
                     if (parsed is QuickEntryResult.Success) {
                         CategoryGuesser.guess(parsed.entry.note, categories)
                             ?.id
@@ -161,6 +173,38 @@ internal fun HomeScreen(
             }
         }
         item {
+            Text(
+                stringResource(R.string.entry_source_default, accountName(accounts, defaultAccountId)),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            parsedInputAccount?.let { accountId ->
+                Text(
+                    stringResource(R.string.entry_source_overridden, accountName(accounts, accountId)),
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(Tokens.Spacing.sm),
+            ) {
+                accounts.forEach { account ->
+                    val label = accountName(account)
+                    if (account.id == (parsedInputAccount ?: selectedAccountId)) {
+                        Button(onClick = { selectedAccountId = account.id }, enabled = !busy) {
+                            Text(label)
+                        }
+                    } else {
+                        OutlinedButton(
+                            onClick = { selectedAccountId = account.id },
+                            enabled = !busy && parsedInputAccount == null,
+                        ) {
+                            Text(label)
+                        }
+                    }
+                }
+            }
+        }
+        item {
             Row(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(Tokens.Spacing.sm),
@@ -169,21 +213,27 @@ internal fun HomeScreen(
                     if (category.id == selectedCategoryId) {
                         Button(onClick = {
                             selectedCategoryId = category.id
-                            categoryWasSelected = true
                         }) { Text(category.name) }
                     } else {
                         OutlinedButton(onClick = {
                             selectedCategoryId = category.id
-                            categoryWasSelected = true
                         }) { Text(category.name) }
                     }
                 }
+            }
+            if (parsedInput != null && selectedCategoryId == null) {
+                Text(
+                    stringResource(R.string.category_select_required),
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
             }
         }
         item {
             Button(
                 onClick = { saveInput() },
-                enabled = !busy && input.isNotBlank(),
+                enabled = !busy && input.isNotBlank() &&
+                    (parsedInput == null || selectedCategoryId != null),
                 modifier = Modifier.fillMaxWidth(),
             ) { Text(stringResource(R.string.save_transaction)) }
             if (undoAvailable) {
@@ -374,16 +424,14 @@ internal fun WalletScreen(
     busy: Boolean,
     onTransfer: (String, String, Long, String?) -> Unit,
     onRecount: (Long) -> Unit,
+    onAccountUpsert: (AccountDefinition, () -> Unit) -> Unit,
+    onAccountDelete: (String, () -> Unit) -> Unit,
+    onSetDefaultAccount: (String) -> Unit,
 ) {
-    val accounts = buildSet {
-        add("tunai")
-        add("bca")
-        state.transactions.values.forEach { add(it.account) }
-        state.transfers.values.forEach {
-            add(it.from)
-            add(it.to)
-        }
-    }.sorted()
+    val accounts = state.accountsForUi()
+    val defaultAccountId = state.defaultAccountId(accounts)
+    var addingAccount by remember { mutableStateOf(false) }
+    var editingAccount by remember { mutableStateOf<AccountDefinition?>(null) }
     var from by remember { mutableStateOf("bca") }
     var to by remember { mutableStateOf("tunai") }
     var transferAmount by remember { mutableStateOf("") }
@@ -393,19 +441,78 @@ internal fun WalletScreen(
     val cashBalance = calculateAccountBalance("tunai", state.transactions.values, state.transfers.values)
 
     LazyColumn(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().testTag("wallet_screen_list"),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(Tokens.Spacing.lg),
         verticalArrangement = Arrangement.spacedBy(Tokens.Spacing.sm),
     ) {
         item { Text(stringResource(R.string.wallet_title), style = MaterialTheme.typography.headlineSmall) }
-        items(accounts, key = { it }) { account ->
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(stringResource(R.string.accounts_title), style = MaterialTheme.typography.titleMedium)
+                TextButton(onClick = { addingAccount = true }, enabled = !busy) {
+                    Text(stringResource(R.string.add_account))
+                }
+            }
+        }
+        items(accounts, key = AccountDefinition::id) { account ->
+            val balance = calculateAccountBalance(account.id, state.transactions.values, state.transfers.values)
             Card(modifier = Modifier.fillMaxWidth()) {
-                Row(
+                Column(
                     modifier = Modifier.fillMaxWidth().padding(Tokens.Spacing.md),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalArrangement = Arrangement.spacedBy(Tokens.Spacing.xs),
                 ) {
-                    Text(account)
-                    Text(formatCurrency(calculateAccountBalance(account, state.transactions.values, state.transfers.values)))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column {
+                            Text(accountName(account), style = MaterialTheme.typography.titleMedium)
+                            Text(accountKindName(account.kind), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (account.aliases.isNotEmpty()) {
+                                Text(
+                                    stringResource(R.string.account_aliases_summary, account.aliases.joinToString { "@$it" }),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        Text(formatCurrency(balance))
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(Tokens.Spacing.sm)) {
+                        if (account.id == defaultAccountId) {
+                            Text(stringResource(R.string.default_account_label), color = MaterialTheme.colorScheme.primary)
+                        } else {
+                            TextButton(
+                                onClick = { onSetDefaultAccount(account.id) },
+                                enabled = !busy,
+                            ) { Text(stringResource(R.string.set_default_account)) }
+                        }
+                        TextButton(onClick = { editingAccount = account }, enabled = !busy) {
+                            Text(stringResource(R.string.edit_action))
+                        }
+                        if (account.id != "tunai") {
+                            TextButton(
+                                onClick = {
+                                    onAccountDelete(account.id) {
+                                        if (editingAccount?.id == account.id) editingAccount = null
+                                    }
+                                },
+                                enabled = !busy && account.id !in state.accountUsage && balance == 0L,
+                            ) { Text(stringResource(R.string.delete_action)) }
+                        }
+                    }
+                    if (account.id != "tunai" &&
+                        (account.id in state.accountUsage || balance != 0L)
+                    ) {
+                        Text(
+                            stringResource(R.string.account_delete_blocked),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
                 }
             }
         }
@@ -485,7 +592,142 @@ internal fun WalletScreen(
             ) { Text(stringResource(R.string.save_recount)) }
         }
     }
+
+    if (addingAccount) {
+        AccountEditorDialog(
+            account = null,
+            managedAccountIds = state.accounts.keys,
+            onDismiss = { addingAccount = false },
+            onSave = { account ->
+                onAccountUpsert(account) {
+                    addingAccount = false
+                }
+            },
+        )
+    }
+    editingAccount?.let { account ->
+        AccountEditorDialog(
+            account = account,
+            managedAccountIds = state.accounts.keys,
+            onDismiss = { editingAccount = null },
+            onSave = { updated ->
+                onAccountUpsert(updated) {
+                    editingAccount = null
+                }
+            },
+        )
+    }
 }
+
+@Composable
+private fun AccountEditorDialog(
+    account: AccountDefinition?,
+    managedAccountIds: Set<String>,
+    onDismiss: () -> Unit,
+    onSave: (AccountDefinition) -> Unit,
+) {
+    var name by remember(account?.id) { mutableStateOf(account?.name.orEmpty()) }
+    var aliases by remember(account?.id) { mutableStateOf(account?.aliases?.joinToString(", ").orEmpty()) }
+    var kind by remember(account?.id) { mutableStateOf(account?.kind ?: AccountKind.OTHER) }
+    var invalid by remember(account?.id) { mutableStateOf(false) }
+    val aliasPattern = Regex("""[A-Za-z0-9_-]+""")
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                stringResource(
+                    if (account == null) R.string.add_account_title else R.string.edit_account_title,
+                ),
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(Tokens.Spacing.sm)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it; invalid = false },
+                    label = { Text(stringResource(R.string.account_name_label)) },
+                    singleLine = true,
+                )
+                Text(stringResource(R.string.account_kind_label))
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(Tokens.Spacing.xs),
+                ) {
+                    AccountKind.entries.forEach { option ->
+                        if (kind == option) {
+                            Button(
+                                onClick = { kind = option },
+                                enabled = account?.id != "tunai",
+                            ) { Text(accountKindName(option)) }
+                        } else {
+                            OutlinedButton(
+                                onClick = { kind = option },
+                                enabled = account?.id != "tunai",
+                            ) { Text(accountKindName(option)) }
+                        }
+                    }
+                }
+                OutlinedTextField(
+                    value = aliases,
+                    onValueChange = { aliases = it; invalid = false },
+                    label = { Text(stringResource(R.string.account_aliases_label)) },
+                    supportingText = { Text(stringResource(R.string.account_aliases_hint)) },
+                    singleLine = true,
+                )
+                if (invalid) {
+                    Text(stringResource(R.string.invalid_form), color = MaterialTheme.colorScheme.error)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    val id = account?.id ?: accountIdFromName(name)
+                    val submittedAliases = aliases.split(',')
+                        .map { it.trim().removePrefix("@").lowercase(Locale.ROOT) }
+                        .filter(String::isNotEmpty)
+                        .distinct()
+                        .ifEmpty { listOf(accountAliasFromName(name)) }
+                    val duplicateId = account == null && (id == "tunai" || id in managedAccountIds)
+                    if (id.isBlank() || name.isBlank() || duplicateId || submittedAliases.isEmpty() ||
+                        submittedAliases.any { !aliasPattern.matches(it) }
+                    ) {
+                        invalid = true
+                    } else {
+                        onSave(AccountDefinition(id, name.trim(), kind, submittedAliases))
+                    }
+                },
+            ) { Text(stringResource(R.string.save_action)) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel_action)) } },
+    )
+}
+
+@Composable
+private fun accountName(account: AccountDefinition): String =
+    if (account.id == "tunai" && account.name == "tunai") stringResource(R.string.account_cash) else account.name
+
+@Composable
+private fun accountName(accounts: List<AccountDefinition>, accountId: String): String {
+    val account = accounts.firstOrNull { it.id == accountId } ?: return accountId
+    return accountName(account)
+}
+
+@Composable
+private fun accountKindName(kind: AccountKind): String = stringResource(
+    when (kind) {
+        AccountKind.CASH -> R.string.account_kind_cash
+        AccountKind.BANK -> R.string.account_kind_bank
+        AccountKind.EWALLET -> R.string.account_kind_ewallet
+        AccountKind.OTHER -> R.string.account_kind_other
+    },
+)
+
+private fun accountIdFromName(name: String): String =
+    name.lowercase(Locale.ROOT).replace(Regex("""[^a-z0-9_-]+"""), "-").trim('-', '_')
+
+private fun accountAliasFromName(name: String): String = accountIdFromName(name).replace('-', '_')
 
 @Composable
 internal fun FuelScreen(state: MergedState) {
@@ -763,6 +1005,7 @@ private fun quickEntryError(failure: QuickEntryFailure): String = stringResource
         QuickEntryFailure.AMBIGUOUS_AMOUNT -> R.string.quick_error_ambiguous
         QuickEntryFailure.MULTIPLE_AMOUNTS -> R.string.quick_error_multiple
         QuickEntryFailure.INVALID_SPECIAL_TOKEN -> R.string.quick_error_special_token
+        QuickEntryFailure.UNKNOWN_ACCOUNT -> R.string.quick_error_unknown_account
     },
 )
 

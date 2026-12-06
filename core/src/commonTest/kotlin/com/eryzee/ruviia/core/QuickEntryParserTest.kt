@@ -51,11 +51,17 @@ class QuickEntryParserTest {
     @Test
     fun parsesSpecialTokensWithoutTreatingThemAsAmounts() {
         val result = assertIs<QuickEntryResult.Success>(
-            QuickEntryParser.parse("bensin 50rb 3,2L odo 12450 penuh #motor @gopay"),
+            QuickEntryParser.parse(
+                "bensin 50rb 3,2L odo 12450 penuh #motor @gopay",
+                accounts = listOf(
+                    AccountDefinition("gopay-wallet", "GoPay", AccountKind.EWALLET, listOf("gopay")),
+                ),
+            ),
         ).entry
 
         assertEquals(50_000L, result.amount)
-        assertEquals("gopay", result.account)
+        assertEquals("gopay-wallet", result.account)
+        assertEquals(true, result.accountWasExplicit)
         assertEquals(listOf("motor"), result.tags)
         assertEquals(
             FuelInput(litersMilli = 3_200L, odometerKm = 12_450L, full = true),
@@ -86,5 +92,40 @@ class QuickEntryParserTest {
         assertEquals("tunai", result.account)
         assertEquals("bakso pedas", result.note)
         assertEquals("makan", result.suggestedCategoryId)
+    }
+
+    @Test
+    fun usesSelectedAccountUnlessAnExplicitAccountAliasOverridesIt() {
+        val accounts = listOf(
+            AccountDefinition("mandiri-main", "Mandiri", AccountKind.BANK, listOf("mandiri")),
+            AccountDefinition("gopay-wallet", "GoPay", AccountKind.EWALLET, listOf("gopay")),
+        )
+
+        val selected = assertIs<QuickEntryResult.Success>(
+            QuickEntryParser.parse(
+                "beli kopi 25k",
+                defaultAccount = "mandiri-main",
+                accounts = accounts,
+            ),
+        ).entry
+        assertEquals("mandiri-main", selected.account)
+        assertEquals(false, selected.accountWasExplicit)
+        assertEquals("beli kopi", selected.note)
+
+        val explicit = assertIs<QuickEntryResult.Success>(
+            QuickEntryParser.parse(
+                "beli kopi 25k @gopay",
+                defaultAccount = "mandiri-main",
+                accounts = accounts,
+            ),
+        ).entry
+        assertEquals("gopay-wallet", explicit.account)
+        assertEquals(true, explicit.accountWasExplicit)
+        assertEquals("beli kopi", explicit.note)
+
+        val unknownAlias = assertIs<QuickEntryResult.Failure>(
+            QuickEntryParser.parse("kopi 25k @legacy", defaultAccount = "mandiri-main", accounts = accounts),
+        )
+        assertEquals(QuickEntryFailure.UNKNOWN_ACCOUNT, unknownAlias.reason)
     }
 }

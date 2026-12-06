@@ -181,6 +181,15 @@ internal fun RuviiaApp(
                             onRecount = { amount ->
                                 submit({ repository -> repository.recountCash("tunai", amount); null }) {}
                             },
+                            onAccountUpsert = { account, onSaved ->
+                                submit({ repository -> repository.upsertAccount(account); null }) { onSaved() }
+                            },
+                            onAccountDelete = { accountId, onDeleted ->
+                                submit({ repository -> repository.deleteAccount(accountId); null }) { onDeleted() }
+                            },
+                            onSetDefaultAccount = { accountId ->
+                                submit({ repository -> repository.setDefaultAccount(accountId); null }) {}
+                            },
                         )
                         LedgerPage.FUEL -> FuelScreen(state = current.state)
                         LedgerPage.SETTINGS -> SettingsScreen(

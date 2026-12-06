@@ -1,6 +1,8 @@
 package com.eryzee.ruviia.ui
 
 import com.eryzee.ruviia.core.CarryPolicy
+import com.eryzee.ruviia.core.AccountDefinition
+import com.eryzee.ruviia.core.AccountKind
 import com.eryzee.ruviia.core.Category
 import com.eryzee.ruviia.core.CategoryDefinition
 import com.eryzee.ruviia.core.CategoryGuesser
@@ -12,6 +14,35 @@ import com.eryzee.ruviia.core.calculateDailyAllowance
 import com.eryzee.ruviia.core.calculateDailySpend
 import com.eryzee.ruviia.core.fuelPriceAt
 import java.time.LocalDate
+
+internal fun MergedState.accountsForUi(): List<AccountDefinition> {
+    val definitions = accounts.toMutableMap()
+    val referencedAccounts = buildSet {
+        add("tunai")
+        transactions.values.forEach { add(it.account) }
+        transfers.values.forEach {
+            add(it.from)
+            add(it.to)
+        }
+    }
+    referencedAccounts.filter(String::isNotBlank).forEach { accountId ->
+        definitions.putIfAbsent(
+            accountId,
+            AccountDefinition(
+                id = accountId,
+                name = accountId,
+                kind = if (accountId == "tunai") AccountKind.CASH else AccountKind.OTHER,
+                aliases = listOfNotNull(accountId.takeIf { accountAliasPattern.matches(it) }),
+            ),
+        )
+    }
+    return definitions.values.sortedBy(AccountDefinition::name)
+}
+
+internal fun MergedState.defaultAccountId(accounts: List<AccountDefinition>): String {
+    val configured = (settings[DEFAULT_ACCOUNT_SETTING] as? SettingValue.Text)?.value
+    return configured?.takeIf { id -> accounts.any { it.id == id } } ?: "tunai"
+}
 
 internal fun MergedState.categoriesForUi(): List<Category> {
     val categories = CategoryGuesser.defaultCategories.associateBy(Category::id).toMutableMap()
@@ -82,3 +113,5 @@ internal fun String.toLocalDateOrNull(): LocalDate? =
     }
 
 private const val FUEL_PRICE_PREFIX = "fuel.pricePerLiter:"
+private const val DEFAULT_ACCOUNT_SETTING = "account.default"
+private val accountAliasPattern = Regex("""[A-Za-z0-9_-]+""")

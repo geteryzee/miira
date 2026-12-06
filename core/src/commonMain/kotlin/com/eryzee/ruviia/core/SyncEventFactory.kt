@@ -130,6 +130,22 @@ object SyncEventFactory {
         category: CategoryDefinition,
     ): SyncEvent = event(eventId, deviceId, sequence, clock, CategoryUpserted(category))
 
+    fun accountUpserted(
+        eventId: String,
+        deviceId: String,
+        sequence: Long,
+        clock: HybridLogicalClock,
+        account: AccountDefinition,
+    ): SyncEvent = event(eventId, deviceId, sequence, clock, AccountUpserted(account))
+
+    fun accountDeleted(
+        eventId: String,
+        deviceId: String,
+        sequence: Long,
+        clock: HybridLogicalClock,
+        accountId: String,
+    ): SyncEvent = event(eventId, deviceId, sequence, clock, AccountDeleted(accountId))
+
     private fun event(
         eventId: String,
         deviceId: String,
@@ -149,6 +165,8 @@ object SyncEventFactory {
             is CashRecounted -> "cash.recounted"
             is SettingChanged -> "setting.changed"
             is CategoryUpserted -> "category.upserted"
+            is AccountUpserted -> "account.upserted"
+            is AccountDeleted -> "account.deleted"
             is RouteUpserted -> "route.upserted"
             is UnknownEventData -> error("Event tidak dikenal tidak dapat dibuat lewat factory.")
         },

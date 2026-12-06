@@ -3,6 +3,8 @@ package com.eryzee.ruviia.data
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import com.eryzee.ruviia.core.AccountDefinition
+import com.eryzee.ruviia.core.AccountKind
 import com.eryzee.ruviia.core.CategoryDefinition
 import com.eryzee.ruviia.core.EventMerger
 import com.eryzee.ruviia.core.FuelDetails
@@ -228,6 +230,84 @@ class OfflineLedgerRepository(context: Context) : SQLiteOpenHelper(
         )
     }
 
+    @Synchronized
+    fun upsertAccount(account: AccountDefinition) {
+        require(account.id != CASH_ACCOUNT_ID || account.kind == AccountKind.CASH) {
+            "Akun tunai harus tetap berjenis tunai."
+        }
+        val state = snapshot().state
+        val aliasesByOwner = mutableMapOf<String, MutableSet<String>>()
+        aliasesByOwner.getOrPut(CASH_ACCOUNT_ID) { mutableSetOf() }.add(CASH_ACCOUNT_ID)
+        state.accounts.values.forEach { existing ->
+            aliasesByOwner.getOrPut(existing.id) { mutableSetOf() }
+                .addAll(existing.aliases.map(String::lowercase))
+            existing.id.takeIf(accountAliasPattern::matches)?.let { id ->
+                aliasesByOwner.getOrPut(existing.id) { mutableSetOf() }.add(id.lowercase())
+            }
+        }
+        state.accountUsage.forEach { usedId ->
+            if (usedId !in state.accounts && accountAliasPattern.matches(usedId)) {
+                aliasesByOwner.getOrPut(usedId) { mutableSetOf() }.add(usedId.lowercase())
+            }
+        }
+        val duplicateAlias = account.aliases.firstOrNull { alias ->
+            aliasesByOwner.any { (ownerId, aliases) ->
+                ownerId != account.id && alias.lowercase() in aliases
+            }
+        }
+        require(duplicateAlias == null) { "Alias @$duplicateAlias sudah dipakai akun lain." }
+
+        val context = nextContext()
+        append(
+            SyncEventFactory.accountUpserted(
+                ulid.next(),
+                context.deviceId,
+                context.sequence,
+                context.clock,
+                account,
+            ),
+        )
+    }
+
+    @Synchronized
+    fun deleteAccount(accountId: String) {
+        require(accountId != CASH_ACCOUNT_ID) { "Akun tunai bawaan tidak dapat dihapus." }
+        val snapshot = snapshot()
+        require(accountId in snapshot.state.accounts) { "Akun tidak ditemukan." }
+        require(accountId !in snapshot.state.accountUsage) { "Akun yang sudah pernah dipakai tidak dapat dihapus." }
+        val balance = calculateAccountBalance(
+            accountId,
+            snapshot.state.transactions.values,
+            snapshot.state.transfers.values,
+        )
+        require(balance == 0L) { "Akun dengan saldo bukan nol tidak dapat dihapus." }
+
+        if ((snapshot.state.settings[DEFAULT_ACCOUNT_SETTING] as? SettingValue.Text)?.value == accountId) {
+            setTextSetting(DEFAULT_ACCOUNT_SETTING, CASH_ACCOUNT_ID)
+        }
+        val context = nextContext()
+        append(
+            SyncEventFactory.accountDeleted(
+                ulid.next(),
+                context.deviceId,
+                context.sequence,
+                context.clock,
+                accountId,
+            ),
+        )
+    }
+
+    @Synchronized
+    fun setDefaultAccount(accountId: String) {
+        val state = snapshot().state
+        require(
+            accountId == CASH_ACCOUNT_ID ||
+                accountId in state.accounts ||
+                accountId in state.accountUsage,
+        ) { "Akun default tidak ditemukan." }
+        setTextSetting(DEFAULT_ACCOUNT_SETTING, accountId)
+    }
+
     private fun append(event: SyncEvent) {
         val db = writableDatabase
         db.beginTransaction()
@@ -309,6 +389,9 @@ class OfflineLedgerRepository(context: Context) : SQLiteOpenHelper(
         const val DATABASE_NAME = "ruviia.db"
         const val DATABASE_VERSION = 1
         const val DEVICE_ID_KEY = "deviceId"
+        const val CASH_ACCOUNT_ID = "tunai"
+        const val DEFAULT_ACCOUNT_SETTING = "account.default"
+        val accountAliasPattern = Regex("""[A-Za-z0-9_-]+""")
         val HLC_FORMAT: DateTimeFormatter =
             DateTimeFormatter.ofPattern("uuuu-MM-dd'T'HH:mm:ss.SSS'Z'").withZone(ZoneOffset.UTC)
     }

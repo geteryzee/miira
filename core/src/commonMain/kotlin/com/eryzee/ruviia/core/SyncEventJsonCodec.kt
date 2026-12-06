@@ -104,6 +104,15 @@ object SyncEventJsonCodec {
                     daily = data.requiredBoolean("daily"),
                 ),
             )
+            "account.upserted" -> AccountUpserted(
+                AccountDefinition(
+                    id = data.requiredString("accountId"),
+                    name = data.requiredString("name"),
+                    kind = data.requiredString("kind").toAccountKind(),
+                    aliases = data.requiredStringList("aliases"),
+                ),
+            )
+            "account.deleted" -> AccountDeleted(data.requiredString("accountId"))
             "route.upserted" -> RouteUpserted(
                 RouteDefinition(
                     id = data.requiredString("routeId"),
@@ -151,6 +160,13 @@ object SyncEventJsonCodec {
                 put("keywords", JsonArray(data.category.keywords.map(::JsonPrimitive)))
                 put("daily", data.category.daily)
             }
+            is AccountUpserted -> buildJsonObject {
+                put("accountId", data.account.id)
+                put("name", data.account.name)
+                put("kind", data.account.kind.toWireValue())
+                put("aliases", JsonArray(data.account.aliases.map(::JsonPrimitive)))
+            }
+            is AccountDeleted -> buildJsonObject { put("accountId", data.accountId) }
             is RouteUpserted -> buildJsonObject {
                 put("routeId", data.route.id)
                 put("name", data.route.name)
@@ -294,6 +310,23 @@ object SyncEventJsonCodec {
             "notification" -> TransactionSource.NOTIFICATION
             "recount" -> TransactionSource.RECOUNT
             else -> error("Sumber transaksi tidak dikenal.")
+        }
+
+    private fun AccountKind.toWireValue(): String =
+        when (this) {
+            AccountKind.CASH -> "cash"
+            AccountKind.BANK -> "bank"
+            AccountKind.EWALLET -> "ewallet"
+            AccountKind.OTHER -> "other"
+        }
+
+    private fun String.toAccountKind(): AccountKind =
+        when (lowercase()) {
+            "cash" -> AccountKind.CASH
+            "bank" -> AccountKind.BANK
+            "ewallet" -> AccountKind.EWALLET
+            "other" -> AccountKind.OTHER
+            else -> error("Jenis akun tidak dikenal.")
         }
 
     private fun JsonObject.requiredElement(key: String): JsonElement =
