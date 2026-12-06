@@ -1,60 +1,81 @@
 package com.eryzee.ruviia
 
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.database.sqlite.SQLiteException
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
-import com.eryzee.ruviia.core.appVersion
+import com.eryzee.ruviia.data.LedgerSnapshot
+import com.eryzee.ruviia.data.OfflineLedgerRepository
 import com.eryzee.ruviia.theme.RuviiaTheme
-import com.eryzee.ruviia.theme.Tokens
+import com.eryzee.ruviia.ui.RuviiaApp
+import java.util.concurrent.Executors
 
 class MainActivity : ComponentActivity() {
+    private val ioExecutor = Executors.newSingleThreadExecutor()
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private lateinit var repository: OfflineLedgerRepository
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        repository = OfflineLedgerRepository(applicationContext)
         setContent {
             RuviiaTheme {
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    color = MaterialTheme.colorScheme.background,
-                ) {
-                    HomeScreen()
-                }
+                RuviiaApp(
+                    onRefresh = { completion ->
+                        ioExecutor.execute {
+                            try {
+                                val snapshot = repository.snapshot()
+                                mainHandler.post { completion(snapshot, null, null) }
+                            } catch (error: SQLiteException) {
+                                mainHandler.post {
+                                    completion(null, error.message ?: getString(R.string.unspecified_error), null)
+                                }
+                            } catch (error: IllegalArgumentException) {
+                                mainHandler.post {
+                                    completion(null, error.message ?: getString(R.string.unspecified_error), null)
+                                }
+                            } catch (error: IllegalStateException) {
+                                mainHandler.post {
+                                    completion(null, error.message ?: getString(R.string.unspecified_error), null)
+                                }
+                            }
+                        }
+                    },
+                    onAction = { action, completion ->
+                        ioExecutor.execute {
+                            try {
+                                val result = action(repository)
+                                val snapshot = repository.snapshot()
+                                mainHandler.post { completion(snapshot, null, result) }
+                            } catch (error: SQLiteException) {
+                                mainHandler.post {
+                                    completion(null, error.message ?: getString(R.string.unspecified_error), null)
+                                }
+                            } catch (error: ArithmeticException) {
+                                mainHandler.post {
+                                    completion(null, error.message ?: getString(R.string.unspecified_error), null)
+                                }
+                            } catch (error: IllegalArgumentException) {
+                                mainHandler.post {
+                                    completion(null, error.message ?: getString(R.string.unspecified_error), null)
+                                }
+                            } catch (error: IllegalStateException) {
+                                mainHandler.post {
+                                    completion(null, error.message ?: getString(R.string.unspecified_error), null)
+                                }
+                            }
+                        }
+                    },
+                )
             }
         }
     }
-}
 
-@Composable
-private fun HomeScreen() {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(Tokens.Spacing.lg),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(
-            text = stringResource(R.string.app_name),
-            style = MaterialTheme.typography.headlineMedium,
-            color = MaterialTheme.colorScheme.onBackground,
-        )
-        Spacer(Modifier.height(Tokens.Spacing.sm))
-        Text(
-            text = stringResource(R.string.version_label, appVersion()),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onBackground,
-        )
+    override fun onDestroy() {
+        ioExecutor.execute { repository.close() }
+        ioExecutor.shutdown()
+        super.onDestroy()
     }
 }
