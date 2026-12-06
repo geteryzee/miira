@@ -1,0 +1,60 @@
+name: web
+
+on:
+  push:
+    paths:
+      - "web/**"
+      - "core/**"
+      - "design/**"
+      - "gradle/**"
+      - "gradlew"
+      - "gradlew.bat"
+      - "settings.gradle.kts"
+      - "build.gradle.kts"
+      - "gradle.properties"
+      - ".github/workflows/web.yml"
+  pull_request:
+    paths:
+      - "web/**"
+      - "core/**"
+      - "design/**"
+      - "gradle/**"
+      - "gradlew"
+      - "gradlew.bat"
+      - "settings.gradle.kts"
+      - "build.gradle.kts"
+      - "gradle.properties"
+      - ".github/workflows/web.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: web/.nvmrc
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Pasang pnpm
+        run: pnpm install --global pnpm@12.15.0
+      - name: Cek token sinkron
+        run: node design/generator/generate.mjs --check
+      - name: Pasang dependency web
+        working-directory: web
+        run: pnpm install --frozen-lockfile
+      - name: Typecheck + build web
+        working-directory: web
+        run: pnpm build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ruviia-web-ui
+          path: web/dist
+          if-no-files-found: error
