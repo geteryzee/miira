@@ -1,5 +1,6 @@
 package com.eryzee.ruviia.ui
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -100,6 +101,7 @@ import com.eryzee.ruviia.theme.Tokens
 import com.eryzee.ruviia.theme.currentColors
 import com.eryzee.ruviia.theme.currentShadows
 import kotlin.math.min
+import kotlin.math.sqrt
 import kotlinx.coroutines.launch
 
 enum class ButtonVariant {
@@ -167,11 +169,63 @@ fun Button(
         ButtonSize.Large -> Tokens.Spacing.lg
     }
 
-    val background = when {
+    val reduceMotion = rememberReduceMotion()
+    val colorEasing = CubicBezierEasing(
+        Tokens.Motion.standard.x1, Tokens.Motion.standard.y1,
+        Tokens.Motion.standard.x2, Tokens.Motion.standard.y2,
+    )
+    val pressEasing = CubicBezierEasing(
+        Tokens.Motion.press.x1, Tokens.Motion.press.y1,
+        Tokens.Motion.press.x2, Tokens.Motion.press.y2,
+    )
+    val durationMillis = if (reduceMotion) 0 else Tokens.Motion.fastMillis
+    val colorAnimationSpec = tween<Float>(durationMillis = durationMillis, easing = colorEasing)
+    val pressAnimationSpec = tween<Float>(durationMillis = durationMillis, easing = pressEasing)
+    val density = LocalDensity.current
+    val pressPx = with(density) { 1.dp.toPx() }
+
+    fun lerpColor(a: Color, b: Color, t: Float): Color = Color(
+        red = a.red + (b.red - a.red) * t,
+        green = a.green + (b.green - a.green) * t,
+        blue = a.blue + (b.blue - a.blue) * t,
+        alpha = a.alpha + (b.alpha - a.alpha) * t,
+    )
+
+    fun lerpShadow(from: ShadowSpec, to: ShadowSpec, t: Float): ShadowSpec {
+        if (t <= 0f) return from
+        if (t >= 1f) return to
+        fun layers(a: List<ShadowLayer>, b: List<ShadowLayer>): List<ShadowLayer> {
+            val count = maxOf(a.size, b.size)
+            return List(count) { i ->
+                val x = a.getOrNull(i)
+                val y = b.getOrNull(i)
+                when {
+                    x == null -> y!!.copy(color = y.color.copy(alpha = y.color.alpha * t))
+                    y == null -> x.copy(color = x.color.copy(alpha = x.color.alpha * (1f - t)))
+                    else -> x.copy(
+                        offsetX = ((x.offsetX.value + (y.offsetX.value - x.offsetX.value) * t)).dp,
+                        offsetY = ((x.offsetY.value + (y.offsetY.value - x.offsetY.value) * t)).dp,
+                        blur = ((x.blur.value + (y.blur.value - x.blur.value) * t)).dp,
+                        spread = ((x.spread.value + (y.spread.value - x.spread.value) * t)).dp,
+                        color = lerpColor(x.color, y.color, t),
+                    )
+                }
+            }
+        }
+        return ShadowSpec(layers(from.drop, to.drop), layers(from.inset, to.inset))
+    }
+
+    val restBackground = when {
         !enabled -> c.field
         ButtonVariant.Danger == variant -> c.danger
-        ButtonVariant.Primary == variant && pressed -> Tokens.Colors.Dark.accentPressed
-        ButtonVariant.Primary == variant && hovered -> Tokens.Colors.Dark.accentHover
+        ButtonVariant.Primary == variant -> c.accent
+        ButtonVariant.Secondary == variant -> c.controlFace
+        else -> Color.Transparent
+    }
+    val activeBackground = when {
+        !enabled -> c.field
+        ButtonVariant.Primary == variant && pressed -> c.accentPressed
+        ButtonVariant.Primary == variant && hovered -> c.accentHover
         ButtonVariant.Primary == variant -> c.accent
         ButtonVariant.Secondary == variant && pressed -> c.controlPressed
         ButtonVariant.Secondary == variant && hovered -> c.controlHover
@@ -180,6 +234,12 @@ fun Button(
         ButtonVariant.Ghost == variant && hovered -> c.controlHover
         else -> Color.Transparent
     }
+    val stateProgress by animateFloatAsState(
+        targetValue = if (enabled && (pressed || hovered)) 1f else 0f,
+        animationSpec = colorAnimationSpec,
+        label = "buttonStateProgress",
+    )
+    val background = lerpColor(restBackground, activeBackground, stateProgress)
     val foreground = when {
         !enabled -> c.inkDisabled
         ButtonVariant.Danger == variant -> c.onDanger
@@ -192,21 +252,39 @@ fun Button(
         ButtonVariant.Secondary == variant -> c.lineSubtle
         else -> Color.Transparent
     }
-    val shadowSpec = when {
+
+    // Shadow: tiap lapis ikut bertransisi (warna, offset, blur, spread) dari
+    // state istirahat ke state aktif, sama seperti transisi box-shadow CSS.
+    val restShadow = when {
         !enabled -> shadowOf(emptyList())
-        ButtonVariant.Danger == variant -> shadowOf(s.control)
         ButtonVariant.Primary == variant -> shadowOf(s.accent)
-        ButtonVariant.Secondary == variant ->
-            if (pressed) shadowOf(s.controlPressed)
-            else if (hovered) shadowOf(s.controlHover)
-            else shadowOf(s.control)
-        variant == ButtonVariant.Ghost -> shadowOf(emptyList())
+        ButtonVariant.Secondary == variant || ButtonVariant.Danger == variant -> shadowOf(s.control)
         else -> shadowOf(emptyList())
     }
+    val activeShadow = when {
+        !enabled -> shadowOf(emptyList())
+        ButtonVariant.Primary == variant -> shadowOf(s.accentPressed)
+        ButtonVariant.Secondary == variant && pressed -> shadowOf(s.controlPressed)
+        ButtonVariant.Secondary == variant && hovered -> shadowOf(s.controlHover)
+        else -> restShadow
+    }
+    val shadowProgress by animateFloatAsState(
+        targetValue = if (enabled && (pressed || hovered)) 1f else 0f,
+        animationSpec = colorAnimationSpec,
+        label = "buttonShadowProgress",
+    )
+    val animatedShadow = lerpShadow(restShadow, activeShadow, shadowProgress)
+
+    val pressProgress by animateFloatAsState(
+        targetValue = if (enabled && pressed) 1f else 0f,
+        animationSpec = pressAnimationSpec,
+        label = "buttonPressProgress",
+    )
 
     Box(
         modifier = modifier
             .defaultMinSize(minHeight = Tokens.Interaction.touchTargetAndroid)
+            .graphicsLayer { translationY = pressProgress * pressPx }
             .then(if (fullWidth) Modifier.fillMaxWidth() else Modifier)
             .hoverable(interaction)
             .clickable(
@@ -222,8 +300,8 @@ fun Button(
         Row(
             modifier = Modifier
                 .heightIn(min = controlHeight)
-                .dropShadow(shadowSpec.drop, buttonShape)
-                .insetShadow(shadowSpec.inset, buttonShape)
+                .dropShadow(animatedShadow.drop, buttonShape)
+                .insetShadow(animatedShadow.inset, buttonShape)
                 .clip(buttonShape)
                 .background(background)
                 .then(
@@ -1084,6 +1162,18 @@ fun TriStateCheckbox(
     val boxSize = Tokens.Interaction.checkboxSize
     val stroke = Tokens.Interaction.strokeStrong
 
+    val reduceMotion = rememberReduceMotion()
+    val colorEasing = CubicBezierEasing(
+        Tokens.Motion.standard.x1, Tokens.Motion.standard.y1,
+        Tokens.Motion.standard.x2, Tokens.Motion.standard.y2,
+    )
+    val markMillis = if (reduceMotion) 0 else if (checked) Tokens.Motion.baseMillis else Tokens.Motion.fastMillis
+    val markProgress = animateFloatAsState(
+        targetValue = if (checked && enabled) 1f else 0f,
+        animationSpec = tween(markMillis, easing = colorEasing),
+        label = "checkboxMarkProgress",
+    ).value
+
     val boxColor = when {
         !enabled -> Color.Transparent
         checked -> c.accent
@@ -1125,22 +1215,51 @@ fun TriStateCheckbox(
                 .background(boxColor)
                 .border(stroke, borderColor, RoundedCornerShape(Tokens.Radius.sm)),
         ) {
-            if (checked && enabled) {
-                val markColor = c.onPrimary
-                val path = Path().apply {
-                    if (isIndeterminate) {
-                        moveTo(size.width * 0.28f, size.height * 0.5f)
-                        lineTo(size.width * 0.72f, size.height * 0.5f)
-                    } else {
-                        moveTo(size.width * 0.22f, size.height * 0.52f)
-                        lineTo(size.width * 0.43f, size.height * 0.72f)
-                        lineTo(size.width * 0.78f, size.height * 0.3f)
-                    }
+            if (checked && enabled && markProgress > 0f) {
+                val points = if (isIndeterminate) {
+                    listOf(
+                        Offset(size.width * 0.28f, size.height * 0.50f),
+                        Offset(size.width * 0.72f, size.height * 0.50f),
+                    )
+                } else {
+                    listOf(
+                        Offset(size.width * 0.22f, size.height * 0.52f),
+                        Offset(size.width * 0.43f, size.height * 0.72f),
+                        Offset(size.width * 0.78f, size.height * 0.30f),
+                    )
+                }
+                var total = 0f
+                for (i in 0 until points.lastIndex) {
+                    val a = points[i]
+                    val b = points[i + 1]
+                    val dx = b.x - a.x
+                    val dy = b.y - a.y
+                    total += sqrt(dx * dx + dy * dy)
+                }
+                val drawn = total * markProgress
+                val partial = Path().apply { moveTo(points[0].x, points[0].y) }
+                var walked = 0f
+                var i = 0
+                while (i < points.lastIndex && walked < drawn) {
+                    val a = points[i]
+                    val b = points[i + 1]
+                    val dx = b.x - a.x
+                    val dy = b.y - a.y
+                    val segment = sqrt(dx * dx + dy * dy)
+                    val remain = drawn - walked
+                    val t = if (remain >= segment) 1f else (remain / segment).coerceIn(0f, 1f)
+                    partial.lineTo(a.x + dx * t, a.y + dy * t)
+                    walked += segment
+                    i++
                 }
                 drawPath(
-                    path = path,
-                    color = markColor,
-                    style = Stroke(width = stroke.toPx() * 2f, cap = StrokeCap.Round),
+                    path = partial,
+                    color = c.onPrimary,
+                    style = Stroke(
+                        width = stroke.toPx() * 2f,
+                        cap = StrokeCap.Round,
+                        join = StrokeJoin.Round,
+                    ),
                 )
             }
         }
@@ -1160,14 +1279,65 @@ fun Switch(
     val s = currentShadows()
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
-    val progress by remember { mutableStateOf(if (checked) 1f else 0f) }
 
     val trackWidth = Tokens.Interaction.switchWidth
     val trackHeight = Tokens.Interaction.switchTrackHeight
-    val thumbWidth = Tokens.Interaction.switchThumbWidth
     val thumbHeight = Tokens.Interaction.switchThumbHeight
     val inset = Tokens.Interaction.switchInset
     val travel = Tokens.Interaction.switchTravel
+
+    val reduceMotion = rememberReduceMotion()
+    val colorEasing = CubicBezierEasing(
+        Tokens.Motion.standard.x1, Tokens.Motion.standard.y1,
+        Tokens.Motion.standard.x2, Tokens.Motion.standard.y2,
+    )
+    val trackMillis = if (reduceMotion) 0 else Tokens.Motion.baseMillis
+    // The leading edge travels with the base duration; the trailing edge follows
+    // base + stretch, so the thumb elongates while moving and settles back
+    // (CSS: left/right transition, base / base+stretch, no bounce).
+    val leadMillis = if (reduceMotion) 0 else Tokens.Motion.baseMillis
+    val trailMillis = if (reduceMotion) 0 else Tokens.Motion.baseMillis + Tokens.Motion.stretchMillis
+    val lead by animateFloatAsState(
+        targetValue = if (checked) 1f else 0f,
+        animationSpec = tween(leadMillis, easing = colorEasing),
+        label = "switchThumbLead",
+    )
+    val trail by animateFloatAsState(
+        targetValue = if (checked) 1f else 0f,
+        animationSpec = tween(trailMillis, easing = colorEasing),
+        label = "switchThumbTrail",
+    )
+    val contentWidth = trackWidth - Tokens.Interaction.strokeHairline * 2
+    val thumbLeft = if (checked) {
+        inset + travel * trail
+    } else {
+        inset + travel * lead
+    }
+    val thumbRight = if (checked) {
+        inset + travel * (1f - lead)
+    } else {
+        inset + travel * (1f - trail)
+    }
+    val thumbSize = contentWidth - thumbLeft - thumbRight
+
+    val trackColor = animateColorAsState(
+        targetValue = when {
+            !enabled -> c.surfaceVariant
+            checked -> c.accent
+            else -> c.sunken
+        },
+        animationSpec = tween(trackMillis, easing = colorEasing),
+        label = "switchTrackColor",
+    ).value
+    val trackBorderColor = animateColorAsState(
+        targetValue = when {
+            !enabled -> c.lineSubtle
+            checked -> c.accent
+            else -> c.lineStrong
+        },
+        animationSpec = tween(trackMillis, easing = colorEasing),
+        label = "switchTrackBorderColor",
+    ).value
 
     Box(
         modifier = modifier
@@ -1185,16 +1355,6 @@ fun Switch(
         contentAlignment = Alignment.CenterStart,
     ) {
         val trackShape = RoundedCornerShape(Tokens.Radius.pill)
-        val trackColor = when {
-            !enabled -> c.surfaceVariant
-            checked -> c.accent
-            else -> c.sunken
-        }
-        val trackBorderColor = when {
-            !enabled -> c.lineSubtle
-            checked -> c.accent
-            else -> c.lineStrong
-        }
         val trackShadow = when {
             !enabled -> shadowOf(emptyList())
             checked -> shadowOf(s.accentPressed)
@@ -1209,20 +1369,18 @@ fun Switch(
                 .clip(trackShape)
                 .background(trackColor)
                 .border(Tokens.Interaction.strokeHairline, trackBorderColor, trackShape),
-            contentAlignment = Alignment.Center,
-        ) {}
-
-        val thumbOffset = (travel - inset * 2 - thumbWidth) * progress
-        Box(
-            modifier = Modifier
-                .padding(start = inset + thumbOffset)
-                .size(width = thumbWidth, height = thumbHeight)
-                .dropShadow(shadowOf(s.thumb).drop, RoundedCornerShape(Tokens.Radius.pill))
-                .insetShadow(shadowOf(s.thumb).inset, RoundedCornerShape(Tokens.Radius.pill))
-                .clip(RoundedCornerShape(Tokens.Radius.pill))
-                .background(if (enabled) c.thumb else c.surface),
-            contentAlignment = Alignment.Center,
-        ) {}
+        ) {
+            Box(
+                modifier = Modifier
+                    .padding(start = thumbLeft, top = inset, bottom = inset)
+                    .width(thumbSize)
+                    .height(thumbHeight)
+                    .dropShadow(shadowOf(s.thumb).drop, RoundedCornerShape(Tokens.Radius.pill))
+                    .insetShadow(shadowOf(s.thumb).inset, RoundedCornerShape(Tokens.Radius.pill))
+                    .clip(RoundedCornerShape(Tokens.Radius.pill))
+                    .background(if (enabled) c.thumb else c.surface),
+            )
+        }
     }
 }
 
