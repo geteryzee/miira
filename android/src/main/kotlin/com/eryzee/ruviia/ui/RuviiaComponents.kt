@@ -172,7 +172,7 @@ fun Button(
         ButtonVariant.Danger == variant -> c.danger
         ButtonVariant.Primary == variant && pressed -> Tokens.Colors.Dark.accentPressed
         ButtonVariant.Primary == variant && hovered -> Tokens.Colors.Dark.accentHover
-        ButtonVariant.Primary == variant -> c.primary
+        ButtonVariant.Primary == variant -> c.accent
         ButtonVariant.Secondary == variant && pressed -> c.controlPressed
         ButtonVariant.Secondary == variant && hovered -> c.controlHover
         ButtonVariant.Secondary == variant -> c.controlFace
@@ -185,7 +185,7 @@ fun Button(
         ButtonVariant.Danger == variant -> c.onDanger
         ButtonVariant.Primary == variant -> c.onPrimary
         ButtonVariant.Ghost == variant -> c.inkSecondary
-        else -> c.onSurface
+        else -> c.inkPrimary
     }
     val borderColor = when {
         !enabled -> Color.Transparent
@@ -326,7 +326,7 @@ fun Input(
         else -> shadowOf(s.well)
     }
 
-    val textColor = if (enabled) c.onSurface else c.inkDisabled
+    val textColor = if (enabled) c.inkPrimary else c.inkDisabled
     val textEntry = if (numeric) Tokens.Typography.numberBody else Tokens.Typography.body
 
     Box(
@@ -374,7 +374,7 @@ fun Input(
                     visualTransformation = visualTransformation,
                     interactionSource = interaction,
                     textStyle = textEntry.merge(TextStyle(color = textColor)),
-                    cursorBrush = SolidColor(c.primary),
+                    cursorBrush = SolidColor(c.accent),
                 ) { innerTextField ->
                     innerTextField()
                 }
@@ -678,8 +678,8 @@ fun <T> SegmentedControl(
                                     val itemHovered by itemInteraction.collectIsHoveredAsState()
                                     val labelColor = when {
                                         !option.enabled -> c.inkDisabled
-                                        selected -> c.onSurface
-                                        itemPressed || itemHovered -> c.onSurface
+                                        selected -> c.inkPrimary
+                                        itemPressed || itemHovered -> c.inkPrimary
                                         else -> c.inkSecondary
                                     }
                                     Box(
@@ -824,7 +824,7 @@ fun <T> SegmentedControl(
                                 modifier = Modifier.size(Tokens.Interaction.iconSm),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                CompositionLocalProvider(LocalContentColor provides if (selected) c.onSurface else c.inkSecondary) {
+                                CompositionLocalProvider(LocalContentColor provides if (selected) c.inkPrimary else c.inkSecondary) {
                                     it()
                                 }
                             }
@@ -836,7 +836,7 @@ fun <T> SegmentedControl(
                                 softWrap = false,
                                 overflow = TextOverflow.Ellipsis,
                                 style = Tokens.Typography.label.merge(
-                                    TextStyle(color = if (selected) c.onSurface else c.inkSecondary),
+                                    TextStyle(color = if (selected) c.inkPrimary else c.inkSecondary),
                                 ),
                             )
                         }
@@ -948,9 +948,9 @@ fun <T> Select(
                 Text(
                     text = selectedLabel,
                     modifier = Modifier.weight(1f),
-                    color = if (disabled) c.inkDisabled else c.onSurface,
+                    color = if (disabled) c.inkDisabled else c.inkPrimary,
                     style = Tokens.Typography.body.merge(
-                        TextStyle(color = if (disabled) c.inkDisabled else c.onSurface),
+                        TextStyle(color = if (disabled) c.inkDisabled else c.inkPrimary),
                     ),
                 )
                 Chevron(expanded = expanded, color = if (disabled) c.inkDisabled else c.inkTertiary)
@@ -1012,7 +1012,7 @@ fun <T> Select(
                                     Text(
                                         text = option.label,
                                         style = Tokens.Typography.label.merge(
-                                            TextStyle(color = if (option.disabled) c.inkDisabled else c.onSurface),
+                                            TextStyle(color = if (option.disabled) c.inkDisabled else c.inkPrimary),
                                         ),
                                     )
                                     option.description?.let { desc ->
@@ -1086,13 +1086,13 @@ fun TriStateCheckbox(
 
     val boxColor = when {
         !enabled -> Color.Transparent
-        checked -> c.primary
+        checked -> c.accent
         else -> Color.Transparent
     }
     val borderColor = when {
         !enabled -> c.inkDisabled
         focused -> c.inkTertiary
-        checked -> c.primary
+        checked -> c.accent
         else -> c.lineStrong
     }
     val shadowSpec = when {
@@ -1187,12 +1187,12 @@ fun Switch(
         val trackShape = RoundedCornerShape(Tokens.Radius.pill)
         val trackColor = when {
             !enabled -> c.surfaceVariant
-            checked -> c.primary
+            checked -> c.accent
             else -> c.sunken
         }
         val trackBorderColor = when {
             !enabled -> c.lineSubtle
-            checked -> c.primary
+            checked -> c.accent
             else -> c.lineStrong
         }
         val trackShadow = when {
@@ -1329,7 +1329,7 @@ fun DialogContent(
             Text(
                 text = title,
                 style = Tokens.Typography.title.merge(
-                    TextStyle(color = c.onSurface),
+                    TextStyle(color = c.inkPrimary),
                 ),
             )
             description?.let {

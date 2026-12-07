@@ -5,12 +5,14 @@
   color-scheme: light dark;
   --color-primary: #0b7a6c;
   --color-on-primary: #ffffff;
+  --color-accent: #0b7a6c;
   --color-secondary: #383546;
   --color-on-secondary: #ffffff;
   --color-background: #f2f1f7;
   --color-on-background: #121119;
   --color-surface: #fcfbfe;
   --color-on-surface: #121119;
+  --color-ink-primary: #121119;
   --color-surface-variant: #e8e6f0;
   --color-on-surface-variant: #383546;
   --color-field-raised: #e8e6f0;
@@ -205,12 +207,14 @@
   :root {
     --color-primary: #52d3bf;
     --color-on-primary: #121119;
+    --color-accent: #52d3bf;
     --color-secondary: #dad8e4;
     --color-on-secondary: #1c1b25;
     --color-background: #1c1b25;
     --color-on-background: #f8f7fc;
     --color-surface: #1c1b25;
     --color-on-surface: #f8f7fc;
+    --color-ink-primary: #f8f7fc;
     --color-surface-variant: #292834;
     --color-on-surface-variant: #dad8e4;
     --color-field-raised: #33323f;

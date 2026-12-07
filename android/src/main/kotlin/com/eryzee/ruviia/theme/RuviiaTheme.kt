@@ -121,6 +121,7 @@ fun <T> themeValue(
  */
 data class RuviiaColors(
     val primary: Color,
+    val accent: Color,
     val onPrimary: Color,
     val secondary: Color,
     val onSecondary: Color,
@@ -128,6 +129,7 @@ data class RuviiaColors(
     val onBackground: Color,
     val surface: Color,
     val onSurface: Color,
+    val inkPrimary: Color,
     val surfaceVariant: Color,
     val onSurfaceVariant: Color,
     val fieldRaised: Color,
@@ -176,10 +178,11 @@ fun currentColors(): RuviiaColors {
     val isDark = LocalRuviiaDark.current
     return if (isDark) {
         RuviiaColors(
-            primary = Tokens.Colors.Dark.primary, onPrimary = Tokens.Colors.Dark.onPrimary,
+            primary = Tokens.Colors.Dark.primary, accent = Tokens.Colors.Dark.accent, onPrimary = Tokens.Colors.Dark.onPrimary,
             secondary = Tokens.Colors.Dark.secondary, onSecondary = Tokens.Colors.Dark.onSecondary,
             background = Tokens.Colors.Dark.background, onBackground = Tokens.Colors.Dark.onBackground,
             surface = Tokens.Colors.Dark.surface, onSurface = Tokens.Colors.Dark.onSurface,
+            inkPrimary = Tokens.Colors.Dark.inkPrimary,
             surfaceVariant = Tokens.Colors.Dark.surfaceVariant, onSurfaceVariant = Tokens.Colors.Dark.onSurfaceVariant,
             fieldRaised = Tokens.Colors.Dark.fieldRaised,
             controlFace = Tokens.Colors.Dark.controlFace, controlHover = Tokens.Colors.Dark.controlHover,
@@ -210,10 +213,11 @@ fun currentColors(): RuviiaColors {
         )
     } else {
         RuviiaColors(
-            primary = Tokens.Colors.Light.primary, onPrimary = Tokens.Colors.Light.onPrimary,
+            primary = Tokens.Colors.Light.primary, accent = Tokens.Colors.Light.accent, onPrimary = Tokens.Colors.Light.onPrimary,
             secondary = Tokens.Colors.Light.secondary, onSecondary = Tokens.Colors.Light.onSecondary,
             background = Tokens.Colors.Light.background, onBackground = Tokens.Colors.Light.onBackground,
             surface = Tokens.Colors.Light.surface, onSurface = Tokens.Colors.Light.onSurface,
+            inkPrimary = Tokens.Colors.Light.inkPrimary,
             surfaceVariant = Tokens.Colors.Light.surfaceVariant, onSurfaceVariant = Tokens.Colors.Light.onSurfaceVariant,
             fieldRaised = Tokens.Colors.Light.fieldRaised,
             controlFace = Tokens.Colors.Light.controlFace, controlHover = Tokens.Colors.Light.controlHover,
