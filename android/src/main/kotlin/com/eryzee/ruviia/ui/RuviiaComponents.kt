@@ -11,6 +11,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -36,6 +38,7 @@ import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.selection.triStateToggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -70,6 +73,8 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -80,6 +85,7 @@ import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -88,6 +94,7 @@ import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.VisualTransformation
@@ -98,7 +105,9 @@ import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.Dialog as PlatformDialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
@@ -1316,6 +1325,7 @@ fun <T> Select(
 }
 
 // ------------------------------------------------------------ Checkbox
+// Port: components/atoms/Checkbox (Checkbox.module.css)
 
 @Composable
 fun Checkbox(
@@ -1348,78 +1358,109 @@ fun TriStateCheckbox(
     val s = currentShadows()
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
-    val checked = state != CheckboxState.Off || indeterminate
-    val isIndeterminate = state == CheckboxState.Indeterminate
+    val hovered by interaction.collectIsHoveredAsState()
+    val isIndeterminate = state == CheckboxState.Indeterminate || indeterminate
+    val isChecked = state == CheckboxState.On && !isIndeterminate
+    val isActive = isChecked || isIndeterminate
+    val toggleState = when {
+        isIndeterminate -> ToggleableState.Indeterminate
+        isChecked -> ToggleableState.On
+        else -> ToggleableState.Off
+    }
 
     val boxSize = Tokens.Interaction.checkboxSize
-    val stroke = Tokens.Interaction.strokeStrong
+    val boxShape = RoundedCornerShape(Tokens.Radius.sm)
 
     val reduceMotion = rememberReduceMotion()
     val colorEasing = CubicBezierEasing(
         Tokens.Motion.standard.x1, Tokens.Motion.standard.y1,
         Tokens.Motion.standard.x2, Tokens.Motion.standard.y2,
     )
-    val markMillis = if (reduceMotion) 0 else if (checked) Tokens.Motion.baseMillis else Tokens.Motion.fastMillis
-    val markProgress = animateFloatAsState(
-        targetValue = if (checked && enabled) 1f else 0f,
-        animationSpec = tween(markMillis, easing = colorEasing),
-        label = "checkboxMarkProgress",
-    ).value
+    val fastMillis = if (reduceMotion) 0 else Tokens.Motion.fastMillis
+    val baseMillis = if (reduceMotion) 0 else Tokens.Motion.baseMillis
 
-    val boxColor = when {
-        !enabled -> Color.Transparent
-        checked -> c.accent
-        else -> Color.Transparent
-    }
-    val borderColor = when {
-        !enabled -> c.inkDisabled
-        focused -> c.inkTertiary
-        checked -> c.accent
-        else -> c.lineStrong
-    }
-    val shadowSpec = when {
-        !enabled -> shadowOf(emptyList())
-        checked || isIndeterminate -> shadowOf(s.accentPressed)
-        else -> shadowOf(s.well)
-    }
+    val boxColor by animateColorAsState(
+        targetValue = if (isActive) c.accent else c.sunken,
+        animationSpec = tween(fastMillis, easing = colorEasing),
+        label = "checkboxBoxColor",
+    )
+    val borderColor by animateColorAsState(
+        targetValue = when {
+            isActive -> c.accent
+            hovered && enabled -> c.inkTertiary
+            else -> c.lineStrong
+        },
+        animationSpec = tween(fastMillis, easing = colorEasing),
+        label = "checkboxBorderColor",
+    )
+    val shadowSpec = if (isActive) shadowOf(s.accentPressed) else shadowOf(s.well)
+
+    val checkProgress by animateFloatAsState(
+        targetValue = if (isChecked) 1f else 0f,
+        animationSpec = tween(if (isChecked) baseMillis else fastMillis, easing = colorEasing),
+        label = "checkboxCheckProgress",
+    )
+    val dashProgress by animateFloatAsState(
+        targetValue = if (isIndeterminate) 1f else 0f,
+        animationSpec = tween(if (isIndeterminate) baseMillis else fastMillis, easing = colorEasing),
+        label = "checkboxDashProgress",
+    )
 
     Box(
         modifier = modifier
-            .size(boxSize)
-            .defaultMinSize(minHeight = Tokens.Interaction.touchTargetAndroid)
-            .then(if (focused) Modifier.border(Tokens.Interaction.focusWidth, c.focusRing, RoundedCornerShape(Tokens.Radius.sm)) else Modifier)
-            .toggleable(
-                value = checked,
+            .defaultMinSize(
+                minWidth = Tokens.Interaction.touchTargetAndroid,
+                minHeight = Tokens.Interaction.touchTargetAndroid,
+            )
+            .hoverable(interactionSource = interaction, enabled = enabled)
+            .triStateToggleable(
+                state = toggleState,
                 enabled = enabled,
                 role = Role.Checkbox,
                 interactionSource = interaction,
                 indication = null,
-                onValueChange = { onClick() },
+                onClick = onClick,
             )
             .semantics { if (!enabled) disabled() },
         contentAlignment = Alignment.Center,
     ) {
         Canvas(
             modifier = Modifier
+                .graphicsLayer { alpha = if (enabled) 1f else 0.5f }
                 .size(boxSize)
-                .dropShadow(shadowSpec.drop, RoundedCornerShape(Tokens.Radius.sm))
-                .insetShadow(shadowSpec.inset, RoundedCornerShape(Tokens.Radius.sm))
-                .background(boxColor)
-                .border(stroke, borderColor, RoundedCornerShape(Tokens.Radius.sm)),
-        ) {
-            if (checked && enabled && markProgress > 0f) {
-                val points = if (isIndeterminate) {
-                    listOf(
-                        Offset(size.width * 0.28f, size.height * 0.50f),
-                        Offset(size.width * 0.72f, size.height * 0.50f),
-                    )
-                } else {
-                    listOf(
-                        Offset(size.width * 0.22f, size.height * 0.52f),
-                        Offset(size.width * 0.43f, size.height * 0.72f),
-                        Offset(size.width * 0.78f, size.height * 0.30f),
-                    )
+                .drawBehind {
+                    if (focused && enabled) {
+                        val focusWidthPx = Tokens.Interaction.focusWidth.toPx()
+                        val focusOffsetPx = Tokens.Interaction.focusOffset.toPx()
+                        val inset = focusOffsetPx + focusWidthPx * 0.5f
+                        val ringCorner = Tokens.Radius.sm.toPx() + inset
+                        drawRoundRect(
+                            color = c.focusRing,
+                            topLeft = Offset(-inset, -inset),
+                            size = Size(size.width + inset * 2f, size.height + inset * 2f),
+                            cornerRadius = CornerRadius(ringCorner, ringCorner),
+                            style = Stroke(width = focusWidthPx),
+                        )
+                    }
                 }
+                .dropShadow(shadowSpec.drop, boxShape)
+                .clip(boxShape)
+                .background(boxColor, boxShape)
+                .insetShadow(shadowSpec.inset, boxShape)
+                .border(Tokens.Interaction.strokeHairline, borderColor, boxShape),
+        ) {
+            val markPx = Tokens.Interaction.checkboxMark.toPx()
+            val originX = (size.width - markPx) * 0.5f
+            val originY = (size.height - markPx) * 0.5f
+            val scale = markPx / 24f
+            val markStroke = Stroke(
+                width = 3f * scale,
+                cap = StrokeCap.Round,
+                join = StrokeJoin.Round,
+            )
+
+            fun drawPartialPolyline(points: List<Offset>, progress: Float) {
+                if (progress <= 0f || points.size < 2) return
                 var total = 0f
                 for (i in 0 until points.lastIndex) {
                     val a = points[i]
@@ -1428,7 +1469,7 @@ fun TriStateCheckbox(
                     val dy = b.y - a.y
                     total += sqrt(dx * dx + dy * dy)
                 }
-                val drawn = total * markProgress
+                val drawn = total * progress
                 val partial = Path().apply { moveTo(points[0].x, points[0].y) }
                 var walked = 0f
                 var i = 0
@@ -1447,11 +1488,27 @@ fun TriStateCheckbox(
                 drawPath(
                     path = partial,
                     color = c.onPrimary,
-                    style = Stroke(
-                        width = stroke.toPx() * 2f,
-                        cap = StrokeCap.Round,
-                        join = StrokeJoin.Round,
+                    style = markStroke,
+                )
+            }
+
+            if (checkProgress > 0f) {
+                drawPartialPolyline(
+                    points = listOf(
+                        Offset(originX + 5f * scale, originY + 13f * scale),
+                        Offset(originX + 9f * scale, originY + 17f * scale),
+                        Offset(originX + 19f * scale, originY + 7f * scale),
                     ),
+                    progress = checkProgress,
+                )
+            }
+            if (dashProgress > 0f) {
+                drawPartialPolyline(
+                    points = listOf(
+                        Offset(originX + 6f * scale, originY + 12f * scale),
+                        Offset(originX + 18f * scale, originY + 12f * scale),
+                    ),
+                    progress = dashProgress,
                 )
             }
         }
@@ -1459,6 +1516,7 @@ fun TriStateCheckbox(
 }
 
 // ------------------------------------------------------------ Switch
+// Port: components/atoms/Switch (Switch.module.css)
 
 @Composable
 fun Switch(
@@ -1483,20 +1541,23 @@ fun Switch(
         Tokens.Motion.standard.x1, Tokens.Motion.standard.y1,
         Tokens.Motion.standard.x2, Tokens.Motion.standard.y2,
     )
-    val trackMillis = if (reduceMotion) 0 else Tokens.Motion.baseMillis
-    // The leading edge travels with the base duration; the trailing edge follows
-    // base + stretch, so the thumb elongates while moving and settles back
-    // (CSS: left/right transition, base / base+stretch, no bounce).
-    val leadMillis = if (reduceMotion) 0 else Tokens.Motion.baseMillis
-    val trailMillis = if (reduceMotion) 0 else Tokens.Motion.baseMillis + Tokens.Motion.stretchMillis
+    val baseMillis = if (reduceMotion) 0 else Tokens.Motion.baseMillis
+    val stretchDelayMillis = if (reduceMotion) 0 else Tokens.Motion.stretchMillis
+    // The leading edge travels immediately with the base duration; the trailing
+    // edge starts after stretchDelayMillis so the thumb elongates while moving
+    // and settles back without overshoot (CSS: base / base + stretch delay).
     val lead by animateFloatAsState(
         targetValue = if (checked) 1f else 0f,
-        animationSpec = tween(leadMillis, easing = colorEasing),
+        animationSpec = tween(durationMillis = baseMillis, easing = colorEasing),
         label = "switchThumbLead",
     )
     val trail by animateFloatAsState(
         targetValue = if (checked) 1f else 0f,
-        animationSpec = tween(trailMillis, easing = colorEasing),
+        animationSpec = tween(
+            durationMillis = baseMillis,
+            delayMillis = stretchDelayMillis,
+            easing = colorEasing,
+        ),
         label = "switchThumbTrail",
     )
     val contentWidth = trackWidth - Tokens.Interaction.strokeHairline * 2
@@ -1510,31 +1571,29 @@ fun Switch(
     } else {
         inset + travel * (1f - trail)
     }
-    val thumbSize = contentWidth - thumbLeft - thumbRight
+    val thumbSize = (contentWidth - thumbLeft - thumbRight)
+        .coerceAtLeast(Tokens.Interaction.switchThumbWidth)
 
-    val trackColor = animateColorAsState(
-        targetValue = when {
-            !enabled -> c.surfaceVariant
-            checked -> c.accent
-            else -> c.sunken
-        },
-        animationSpec = tween(trackMillis, easing = colorEasing),
+    val trackColor by animateColorAsState(
+        targetValue = if (checked) c.accent else c.sunken,
+        animationSpec = tween(baseMillis, easing = colorEasing),
         label = "switchTrackColor",
-    ).value
-    val trackBorderColor = animateColorAsState(
-        targetValue = when {
-            !enabled -> c.lineSubtle
-            checked -> c.accent
-            else -> c.lineStrong
-        },
-        animationSpec = tween(trackMillis, easing = colorEasing),
+    )
+    val trackBorderColor by animateColorAsState(
+        targetValue = if (checked) c.accent else c.lineStrong,
+        animationSpec = tween(baseMillis, easing = colorEasing),
         label = "switchTrackBorderColor",
-    ).value
+    )
+    val trackShadow = if (checked) shadowOf(s.accentPressed) else shadowOf(s.well)
+    val thumbShadow = shadowOf(s.thumb)
+    val trackShape = RoundedCornerShape(Tokens.Radius.pill)
 
     Box(
         modifier = modifier
-            .size(width = trackWidth, height = Tokens.Interaction.touchTargetAndroid)
-            .then(if (focused) Modifier.border(Tokens.Interaction.focusWidth, c.focusRing, RoundedCornerShape(Tokens.Radius.pill)) else Modifier)
+            .defaultMinSize(
+                minWidth = Tokens.Interaction.touchTargetAndroid,
+                minHeight = Tokens.Interaction.touchTargetAndroid,
+            )
             .toggleable(
                 value = checked,
                 enabled = enabled,
@@ -1544,33 +1603,44 @@ fun Switch(
                 onValueChange = onCheckedChange,
             )
             .semantics { if (!enabled) disabled() },
-        contentAlignment = Alignment.CenterStart,
+        contentAlignment = Alignment.Center,
     ) {
-        val trackShape = RoundedCornerShape(Tokens.Radius.pill)
-        val trackShadow = when {
-            !enabled -> shadowOf(emptyList())
-            checked -> shadowOf(s.accentPressed)
-            else -> shadowOf(s.well)
-        }
-
         Box(
             modifier = Modifier
+                .graphicsLayer { alpha = if (enabled) 1f else 0.5f }
                 .size(width = trackWidth, height = trackHeight)
+                .drawBehind {
+                    if (focused && enabled) {
+                        val focusWidthPx = Tokens.Interaction.focusWidth.toPx()
+                        val focusOffsetPx = Tokens.Interaction.focusOffset.toPx()
+                        val focusInset = focusOffsetPx + focusWidthPx * 0.5f
+                        val ringRadius = (size.height + focusInset * 2f) * 0.5f
+                        drawRoundRect(
+                            color = c.focusRing,
+                            topLeft = Offset(-focusInset, -focusInset),
+                            size = Size(size.width + focusInset * 2f, size.height + focusInset * 2f),
+                            cornerRadius = CornerRadius(ringRadius, ringRadius),
+                            style = Stroke(width = focusWidthPx),
+                        )
+                    }
+                }
                 .dropShadow(trackShadow.drop, trackShape)
-                .insetShadow(trackShadow.inset, trackShape)
                 .clip(trackShape)
-                .background(trackColor)
-                .border(Tokens.Interaction.strokeHairline, trackBorderColor, trackShape),
+                .background(trackColor, trackShape)
+                .insetShadow(trackShadow.inset, trackShape)
+                .border(Tokens.Interaction.strokeHairline, trackBorderColor, trackShape)
+                .padding(Tokens.Interaction.strokeHairline),
+            contentAlignment = Alignment.CenterStart,
         ) {
             Box(
                 modifier = Modifier
-                    .padding(start = thumbLeft, top = inset, bottom = inset)
+                    .padding(start = thumbLeft)
                     .width(thumbSize)
                     .height(thumbHeight)
-                    .dropShadow(shadowOf(s.thumb).drop, RoundedCornerShape(Tokens.Radius.pill))
-                    .insetShadow(shadowOf(s.thumb).inset, RoundedCornerShape(Tokens.Radius.pill))
-                    .clip(RoundedCornerShape(Tokens.Radius.pill))
-                    .background(if (enabled) c.thumb else c.surface),
+                    .dropShadow(thumbShadow.drop, trackShape)
+                    .clip(trackShape)
+                    .background(c.thumb, trackShape)
+                    .insetShadow(thumbShadow.inset, trackShape),
             )
         }
     }
@@ -1615,6 +1685,7 @@ private class BelowOrAboveAnchor(
 }
 
 // ------------------------------------------------------------ Dialog primitives
+// Port: components/atoms/Dialog (Dialog.module.css)
 
 @Composable
 fun Dialog(
@@ -1625,17 +1696,50 @@ fun Dialog(
     children: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
+    PlatformDialog(
+        onDismissRequest = onDismissRequest,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            dismissOnBackPress = true,
+            dismissOnClickOutside = true,
+        ),
+    ) {
+        val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
+        LaunchedEffect(dialogWindow) {
+            dialogWindow?.setDimAmount(0f)
+        }
+        DialogModalOverlay(
+            onDismissRequest = onDismissRequest,
+            title = title,
+            description = description,
+            footer = footer,
+            children = children,
+            modifier = modifier,
+        )
+    }
+}
+
+@Composable
+private fun DialogModalOverlay(
+    onDismissRequest: () -> Unit,
+    title: (@Composable () -> Unit)? = null,
+    description: (@Composable () -> Unit)? = null,
+    footer: (@Composable () -> Unit)? = null,
+    children: (@Composable () -> Unit)? = null,
+    modifier: Modifier = Modifier,
+    previewSettled: Boolean = false,
+) {
     val c = currentColors()
     val s = currentShadows()
     val shape = RoundedCornerShape(Tokens.Radius.xl)
     val reduceMotion = rememberReduceMotion()
     // Arrive: scrim fade-in and 8dp rise, no scale (CSS Dialog.module.css .scrim/.dialog).
-    val arrive = remember { Animatable(if (reduceMotion) 1f else 0f) }
+    val arrive = remember { Animatable(if (reduceMotion || previewSettled) 1f else 0f) }
     LaunchedEffect(Unit) {
         arrive.animateTo(
             targetValue = 1f,
             animationSpec = tween<Float>(
-                durationMillis = if (reduceMotion) 0 else Tokens.Motion.slowMillis,
+                durationMillis = if (reduceMotion || previewSettled) 0 else Tokens.Motion.slowMillis,
                 easing = CubicBezierEasing(
                     Tokens.Motion.standard.x1, Tokens.Motion.standard.y1,
                     Tokens.Motion.standard.x2, Tokens.Motion.standard.y2,
@@ -1644,34 +1748,44 @@ fun Dialog(
         )
     }
     val risePx = with(LocalDensity.current) { Tokens.Motion.rise.toPx() }
+    val dialogShadow = shadowOf(s.dialog)
 
     Box(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.Center,
     ) {
         // Scrim
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(c.scrim.copy(alpha = arrive.value)),
+                .background(c.scrim.copy(alpha = c.scrim.alpha * arrive.value))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onDismissRequest,
+                ),
         )
         // Dialog container
         Box(
             modifier = Modifier
+                .padding(Tokens.Spacing.lg)
+                .fillMaxWidth()
                 .widthIn(max = Tokens.Interaction.dialogWidth)
-                .padding(horizontal = Tokens.Interaction.dialogMargin)
                 .graphicsLayer {
                     alpha = arrive.value
                     translationY = (1f - arrive.value) * risePx
                 }
-                .dropShadow(shadowOf(s.dialog).drop, shape)
-                .insetShadow(shadowOf(s.dialog).inset, shape)
+                .dropShadow(dialogShadow.drop, shape)
                 .clip(shape)
-                .background(c.raised),
+                .background(c.raised, shape)
+                .insetShadow(dialogShadow.inset, shape)
+                .pointerInput(Unit) { detectTapGestures {} },
             contentAlignment = Alignment.TopCenter,
         ) {
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
             ) {
                 title?.invoke()
                 description?.invoke()
@@ -1695,18 +1809,19 @@ fun DialogContent(
 ) {
     val c = currentColors()
     Column(
-        modifier = modifier,
-        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(Tokens.Spacing.iconGap),
+        modifier = modifier.fillMaxWidth(),
     ) {
         // Head
         Column(
             modifier = Modifier
+                .fillMaxWidth()
                 .padding(
-                    start = Tokens.Spacing.xl,
-                    top = Tokens.Spacing.xl,
-                    end = Tokens.Spacing.xl,
-                    bottom = Tokens.Spacing.xs,
+                    start = Tokens.Spacing.card,
+                    top = Tokens.Spacing.card,
+                    end = Tokens.Spacing.card,
+                    bottom = if (children == null && footer == null) Tokens.Spacing.card else Tokens.Spacing.sm,
                 ),
+            verticalArrangement = Arrangement.spacedBy(Tokens.Spacing.iconGap),
         ) {
             Text(
                 text = title,
@@ -1726,18 +1841,32 @@ fun DialogContent(
         // Body
         children?.let {
             Column(
-                modifier = Modifier.padding(horizontal = Tokens.Spacing.xl, vertical = Tokens.Spacing.md),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        start = Tokens.Spacing.card,
+                        top = Tokens.Spacing.sm,
+                        end = Tokens.Spacing.card,
+                        bottom = Tokens.Spacing.card,
+                    ),
             ) {
-                it()
+                CompositionLocalProvider(
+                    LocalContentColor provides c.inkSecondary,
+                    LocalTextStyle provides Tokens.Typography.body,
+                ) {
+                    it()
+                }
             }
+        }
+        if (children == null && footer != null) {
+            Spacer(modifier = Modifier.height(Tokens.Spacing.md))
         }
         // Foot
         footer?.let {
-            Column(
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = Tokens.Spacing.md, vertical = Tokens.Spacing.md)
-                    .background(c.surface)
+                    .background(c.background)
                     .drawWithContent {
                         drawContent()
                         drawLine(
@@ -1746,13 +1875,16 @@ fun DialogContent(
                             end = Offset(size.width, 0f),
                             strokeWidth = Tokens.Interaction.strokeHairline.toPx(),
                         )
-                    },
+                    }
+                    .padding(horizontal = Tokens.Spacing.card, vertical = Tokens.Spacing.md),
             ) {
                 it()
             }
         }
     }
 }
+
+// Port: components/molecules/ConfirmDialog (ConfirmDialog.tsx)
 
 @Composable
 fun ConfirmDialog(
@@ -1766,6 +1898,10 @@ fun ConfirmDialog(
     enabled: Boolean = true,
     confirmIcon: (@Composable () -> Unit)? = null,
 ) {
+    val cancelFocusRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        runCatching { cancelFocusRequester.requestFocus() }
+    }
     Dialog(
         onDismissRequest = onDismiss,
         children = {
@@ -1775,13 +1911,14 @@ fun ConfirmDialog(
                 footer = {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End,
+                        horizontalArrangement = Arrangement.spacedBy(Tokens.Spacing.sm, Alignment.End),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Button(
                             variant = ButtonVariant.Ghost,
                             onClick = onDismiss,
                             enabled = enabled,
+                            modifier = Modifier.focusRequester(cancelFocusRequester),
                         ) { Text(dismissLabel) }
                         Button(
                             variant = tone,
@@ -2838,6 +2975,485 @@ private fun SelectDisabledDark() {
                     SelectOption("30", "Net 30"),
                 ),
                 onSelected = {},
+            )
+        }
+    }
+}
+
+// ------------------------------------------------------------ Preview (Sesi 4e — Checkbox)
+
+@Composable
+private fun CheckboxPreviewBox(content: @Composable () -> Unit) {
+    Box(
+        modifier = Modifier
+            .background(currentColors().background)
+            .padding(Tokens.Spacing.xl),
+        contentAlignment = Alignment.Center,
+    ) {
+        content()
+    }
+}
+
+@Preview(name = "Unchecked", showBackground = true)
+@Composable
+private fun CheckboxUncheckedLight() {
+    RuviiaTheme(darkTheme = false) {
+        CheckboxPreviewBox { Checkbox(checked = false, onCheckedChange = {}) }
+    }
+}
+
+@Preview(name = "Unchecked gelap", showBackground = true, uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun CheckboxUncheckedDark() {
+    RuviiaTheme(darkTheme = true) {
+        CheckboxPreviewBox { Checkbox(checked = false, onCheckedChange = {}) }
+    }
+}
+
+@Preview(name = "Checked", showBackground = true)
+@Composable
+private fun CheckboxCheckedLight() {
+    RuviiaTheme(darkTheme = false) {
+        CheckboxPreviewBox { Checkbox(checked = true, onCheckedChange = {}) }
+    }
+}
+
+@Preview(name = "Checked gelap", showBackground = true, uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun CheckboxCheckedDark() {
+    RuviiaTheme(darkTheme = true) {
+        CheckboxPreviewBox { Checkbox(checked = true, onCheckedChange = {}) }
+    }
+}
+
+@Preview(name = "Indeterminate", showBackground = true)
+@Composable
+private fun CheckboxIndeterminateLight() {
+    RuviiaTheme(darkTheme = false) {
+        CheckboxPreviewBox { TriStateCheckbox(state = CheckboxState.Indeterminate, onClick = {}) }
+    }
+}
+
+@Preview(name = "Indeterminate gelap", showBackground = true, uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun CheckboxIndeterminateDark() {
+    RuviiaTheme(darkTheme = true) {
+        CheckboxPreviewBox { TriStateCheckbox(state = CheckboxState.Indeterminate, onClick = {}) }
+    }
+}
+
+@Preview(name = "Disabled", showBackground = true)
+@Composable
+private fun CheckboxDisabledLight() {
+    RuviiaTheme(darkTheme = false) {
+        CheckboxPreviewBox { Checkbox(checked = false, onCheckedChange = {}, enabled = false) }
+    }
+}
+
+@Preview(name = "Disabled gelap", showBackground = true, uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun CheckboxDisabledDark() {
+    RuviiaTheme(darkTheme = true) {
+        CheckboxPreviewBox { Checkbox(checked = false, onCheckedChange = {}, enabled = false) }
+    }
+}
+
+@Preview(name = "DisabledChecked", showBackground = true)
+@Composable
+private fun CheckboxDisabledCheckedLight() {
+    RuviiaTheme(darkTheme = false) {
+        CheckboxPreviewBox { Checkbox(checked = true, onCheckedChange = {}, enabled = false) }
+    }
+}
+
+@Preview(name = "DisabledChecked gelap", showBackground = true, uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun CheckboxDisabledCheckedDark() {
+    RuviiaTheme(darkTheme = true) {
+        CheckboxPreviewBox { Checkbox(checked = true, onCheckedChange = {}, enabled = false) }
+    }
+}
+
+@Preview(name = "WithLabel", showBackground = true)
+@Composable
+private fun CheckboxWithLabelLight() {
+    RuviiaTheme(darkTheme = false) {
+        CheckboxPreviewBox {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(Tokens.Spacing.sm),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Checkbox(checked = false, onCheckedChange = {})
+                Text(
+                    text = "Only empty fields",
+                    style = Tokens.Typography.body,
+                    color = currentColors().inkPrimary,
+                )
+            }
+        }
+    }
+}
+
+@Preview(name = "WithLabel gelap", showBackground = true, uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun CheckboxWithLabelDark() {
+    RuviiaTheme(darkTheme = true) {
+        CheckboxPreviewBox {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(Tokens.Spacing.sm),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Checkbox(checked = false, onCheckedChange = {})
+                Text(
+                    text = "Only empty fields",
+                    style = Tokens.Typography.body,
+                    color = currentColors().inkPrimary,
+                )
+            }
+        }
+    }
+}
+
+// ------------------------------------------------------------ Preview (Sesi 4f — Switch)
+
+@Composable
+private fun SwitchPreviewBox(content: @Composable () -> Unit) {
+    Box(
+        modifier = Modifier
+            .background(currentColors().background)
+            .padding(Tokens.Spacing.xl),
+        contentAlignment = Alignment.Center,
+    ) {
+        content()
+    }
+}
+
+@Preview(name = "Off", showBackground = true)
+@Composable
+private fun SwitchOffLight() {
+    RuviiaTheme(darkTheme = false) {
+        SwitchPreviewBox { Switch(checked = false, onCheckedChange = {}) }
+    }
+}
+
+@Preview(name = "Off gelap", showBackground = true, uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun SwitchOffDark() {
+    RuviiaTheme(darkTheme = true) {
+        SwitchPreviewBox { Switch(checked = false, onCheckedChange = {}) }
+    }
+}
+
+@Preview(name = "On", showBackground = true)
+@Composable
+private fun SwitchOnLight() {
+    RuviiaTheme(darkTheme = false) {
+        SwitchPreviewBox { Switch(checked = true, onCheckedChange = {}) }
+    }
+}
+
+@Preview(name = "On gelap", showBackground = true, uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun SwitchOnDark() {
+    RuviiaTheme(darkTheme = true) {
+        SwitchPreviewBox { Switch(checked = true, onCheckedChange = {}) }
+    }
+}
+
+@Preview(name = "Disabled", showBackground = true)
+@Composable
+private fun SwitchDisabledLight() {
+    RuviiaTheme(darkTheme = false) {
+        SwitchPreviewBox { Switch(checked = true, onCheckedChange = {}, enabled = false) }
+    }
+}
+
+@Preview(name = "Disabled gelap", showBackground = true, uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun SwitchDisabledDark() {
+    RuviiaTheme(darkTheme = true) {
+        SwitchPreviewBox { Switch(checked = true, onCheckedChange = {}, enabled = false) }
+    }
+}
+
+@Preview(name = "WithLabel", showBackground = true)
+@Composable
+private fun SwitchWithLabelLight() {
+    RuviiaTheme(darkTheme = false) {
+        SwitchPreviewBox {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(Tokens.Spacing.sm),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Switch(checked = true, onCheckedChange = {})
+                Text(
+                    text = "Contact form",
+                    style = Tokens.Typography.body,
+                    color = currentColors().inkPrimary,
+                )
+            }
+        }
+    }
+}
+
+@Preview(name = "WithLabel gelap", showBackground = true, uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun SwitchWithLabelDark() {
+    RuviiaTheme(darkTheme = true) {
+        SwitchPreviewBox {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(Tokens.Spacing.sm),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Switch(checked = true, onCheckedChange = {})
+                Text(
+                    text = "Contact form",
+                    style = Tokens.Typography.body,
+                    color = currentColors().inkPrimary,
+                )
+            }
+        }
+    }
+}
+
+// ------------------------------------------------------------ Preview (Sesi 4g — Dialog & ConfirmDialog)
+
+@Composable
+private fun DialogPreviewFrame(content: @Composable () -> Unit) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(currentColors().canvas),
+        contentAlignment = Alignment.Center,
+    ) {
+        content()
+    }
+}
+
+@Composable
+private fun TrashPreviewIcon() {
+    val color = LocalContentColor.current
+    Canvas(modifier = Modifier.size(Tokens.Interaction.iconSm)) {
+        val sx = size.width / 24f
+        val sy = size.height / 24f
+        val body = Path().apply {
+            moveTo(20f * sx, 9f * sy)
+            lineTo(18.005f * sx, 20.3463f * sy)
+            cubicTo(17.8369f * sx, 21.3026f * sy, 17.0062f * sx, 22f * sy, 16.0353f * sx, 22f * sy)
+            lineTo(7.96474f * sx, 22f * sy)
+            cubicTo(6.99379f * sx, 22f * sy, 6.1631f * sx, 21.3026f * sy, 5.99496f * sx, 20.3463f * sy)
+            lineTo(4f * sx, 9f * sy)
+        }
+        val lid = Path().apply {
+            moveTo(3f * sx, 6f * sy)
+            lineTo(21f * sx, 6f * sy)
+            moveTo(8.625f * sx, 6f * sy)
+            lineTo(8.625f * sx, 4f * sy)
+            cubicTo(8.625f * sx, 2.89543f * sy, 9.52043f * sx, 2f * sy, 10.625f * sx, 2f * sy)
+            lineTo(13.375f * sx, 2f * sy)
+            cubicTo(14.4796f * sx, 2f * sy, 15.375f * sx, 2.89543f * sx, 15.375f * sx, 4f * sy)
+            lineTo(15.375f * sx, 6f * sy)
+        }
+        val stroke = Stroke(width = 1.5f * sx, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        drawPath(path = body, color = color, style = stroke)
+        drawPath(path = lid, color = color, style = stroke)
+    }
+}
+
+@Composable
+private fun DialogConfirmPreviewContent(
+    title: String = "Delete Kedai Lentera?",
+    description: String = "Their 4 projects and 12 quotes and invoices are deleted with them. This cannot be undone.",
+    confirmLabel: String = "Delete client",
+    confirmIcon: (@Composable () -> Unit)? = null,
+) {
+    DialogModalOverlay(
+        onDismissRequest = {},
+        previewSettled = true,
+        children = {
+            DialogContent(
+                title = title,
+                description = description,
+                footer = {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(Tokens.Spacing.sm, Alignment.End),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Button(variant = ButtonVariant.Ghost, onClick = {}) { Text("Cancel") }
+                        Button(
+                            variant = ButtonVariant.Danger,
+                            onClick = {},
+                            iconStart = confirmIcon,
+                        ) { Text(confirmLabel) }
+                    }
+                },
+            )
+        },
+    )
+}
+
+@Preview(name = "Confirm", showBackground = true, widthDp = 412, heightDp = 360)
+@Composable
+private fun DialogConfirmLight() {
+    RuviiaTheme(darkTheme = false) {
+        DialogPreviewFrame {
+            Button(variant = ButtonVariant.Danger, onClick = {}) { Text("Delete client") }
+        }
+    }
+}
+
+@Preview(name = "Confirm gelap", showBackground = true, widthDp = 412, heightDp = 360, uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun DialogConfirmDark() {
+    RuviiaTheme(darkTheme = true) {
+        DialogPreviewFrame {
+            Button(variant = ButtonVariant.Danger, onClick = {}) { Text("Delete client") }
+        }
+    }
+}
+
+@Preview(name = "Open", showBackground = true, widthDp = 412, heightDp = 360)
+@Composable
+private fun DialogOpenLight() {
+    RuviiaTheme(darkTheme = false) {
+        DialogPreviewFrame { DialogConfirmPreviewContent() }
+    }
+}
+
+@Preview(name = "Open gelap", showBackground = true, widthDp = 412, heightDp = 360, uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun DialogOpenDark() {
+    RuviiaTheme(darkTheme = true) {
+        DialogPreviewFrame { DialogConfirmPreviewContent() }
+    }
+}
+
+@Preview(name = "WithBody", showBackground = true, widthDp = 412, heightDp = 360)
+@Composable
+private fun DialogWithBodyLight() {
+    RuviiaTheme(darkTheme = false) {
+        DialogPreviewFrame {
+            DialogModalOverlay(
+                onDismissRequest = {},
+                previewSettled = true,
+                children = {
+                    DialogContent(
+                        title = "Rename page",
+                        children = {
+                            Text(
+                                text = "The address changes with it: arunika.eryzee.cloud/about-us",
+                                style = Tokens.Typography.body,
+                                color = currentColors().inkSecondary,
+                            )
+                        },
+                        footer = {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(Tokens.Spacing.sm, Alignment.End),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Button(variant = ButtonVariant.Ghost, onClick = {}) { Text("Cancel") }
+                                Button(variant = ButtonVariant.Primary, onClick = {}) { Text("Save name") }
+                            }
+                        },
+                    )
+                },
+            )
+        }
+    }
+}
+
+@Preview(name = "WithBody gelap", showBackground = true, widthDp = 412, heightDp = 360, uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun DialogWithBodyDark() {
+    RuviiaTheme(darkTheme = true) {
+        DialogPreviewFrame {
+            DialogModalOverlay(
+                onDismissRequest = {},
+                previewSettled = true,
+                children = {
+                    DialogContent(
+                        title = "Rename page",
+                        children = {
+                            Text(
+                                text = "The address changes with it: arunika.eryzee.cloud/about-us",
+                                style = Tokens.Typography.body,
+                                color = currentColors().inkSecondary,
+                            )
+                        },
+                        footer = {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(Tokens.Spacing.sm, Alignment.End),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Button(variant = ButtonVariant.Ghost, onClick = {}) { Text("Cancel") }
+                                Button(variant = ButtonVariant.Primary, onClick = {}) { Text("Save name") }
+                            }
+                        },
+                    )
+                },
+            )
+        }
+    }
+}
+
+@Preview(name = "Danger", showBackground = true, widthDp = 412, heightDp = 360)
+@Composable
+private fun ConfirmDialogDangerLight() {
+    RuviiaTheme(darkTheme = false) {
+        DialogPreviewFrame {
+            DialogConfirmPreviewContent(
+                title = "Delete invoice INV-2026-0146?",
+                description = "It has not been sent yet. This cannot be undone.",
+                confirmLabel = "Delete invoice",
+                confirmIcon = { TrashPreviewIcon() },
+            )
+        }
+    }
+}
+
+@Preview(name = "Danger gelap", showBackground = true, widthDp = 412, heightDp = 360, uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun ConfirmDialogDangerDark() {
+    RuviiaTheme(darkTheme = true) {
+        DialogPreviewFrame {
+            DialogConfirmPreviewContent(
+                title = "Delete invoice INV-2026-0146?",
+                description = "It has not been sent yet. This cannot be undone.",
+                confirmLabel = "Delete invoice",
+                confirmIcon = { TrashPreviewIcon() },
+            )
+        }
+    }
+}
+
+@Preview(name = "SentNotOpened", showBackground = true, widthDp = 412, heightDp = 360)
+@Composable
+private fun ConfirmDialogSentNotOpenedLight() {
+    RuviiaTheme(darkTheme = false) {
+        DialogPreviewFrame {
+            DialogConfirmPreviewContent(
+                title = "Delete invoice INV-2026-0139?",
+                description = "Bima has not opened it yet. The link you sent stops working, and it leaves your list. This cannot be undone.",
+                confirmLabel = "Delete invoice",
+                confirmIcon = { TrashPreviewIcon() },
+            )
+        }
+    }
+}
+
+@Preview(name = "SentNotOpened gelap", showBackground = true, widthDp = 412, heightDp = 360, uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun ConfirmDialogSentNotOpenedDark() {
+    RuviiaTheme(darkTheme = true) {
+        DialogPreviewFrame {
+            DialogConfirmPreviewContent(
+                title = "Delete invoice INV-2026-0139?",
+                description = "Bima has not opened it yet. The link you sent stops working, and it leaves your list. This cannot be undone.",
+                confirmLabel = "Delete invoice",
+                confirmIcon = { TrashPreviewIcon() },
             )
         }
     }
