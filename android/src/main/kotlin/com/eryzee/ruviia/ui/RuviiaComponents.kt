@@ -1576,10 +1576,22 @@ fun ConfirmDialog(
 
 @Composable
 private fun Chevron(expanded: Boolean, color: Color) {
+    val reduceMotion = rememberReduceMotion()
+    val rotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = tween<Float>(
+            durationMillis = if (reduceMotion) 0 else Tokens.Motion.fastMillis,
+            easing = CubicBezierEasing(
+                Tokens.Motion.standard.x1, Tokens.Motion.standard.y1,
+                Tokens.Motion.standard.x2, Tokens.Motion.standard.y2,
+            ),
+        ),
+        label = "selectChevronRotation",
+    )
     Canvas(
         modifier = Modifier
             .size(Tokens.Interaction.iconSm)
-            .graphicsLayer { rotationZ = if (expanded) 180f else 0f },
+            .graphicsLayer { rotationZ = rotation },
     ) {
         val path = Path().apply {
             moveTo(6f, 9f)
