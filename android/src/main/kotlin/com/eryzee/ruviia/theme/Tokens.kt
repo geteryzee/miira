@@ -61,6 +61,10 @@ object Tokens {
             val scrim = Color(0x611D1B29)
             val selection = Color(0xFFB9E3DA)
             val highlight = Color(0xE6FFFFFF)
+            val sunken = Color(0xFFE8E6F0)
+            val danger = Color(0xFFB42A3A)
+            val onDanger = Color(0xFFFFFFFF)
+            val dangerHover = Color(0xFF9F2937)
         }
         object Dark {
             val primary = Color(0xFF52D3BF)
@@ -105,6 +109,10 @@ object Tokens {
             val scrim = Color(0x99000000)
             val selection = Color(0xFF25574F)
             val highlight = Color(0x0FFFFFFF)
+            val sunken = Color(0xFF12111A)
+            val danger = Color(0xFFFF8F9C)
+            val onDanger = Color(0xFF2D0710)
+            val dangerHover = Color(0xFFFF9CA7)
         }
     }
 
@@ -177,16 +185,88 @@ object Tokens {
     }
 
     object Shadow {
-        val well = 0.dp
-        val control = 1.dp
-        val controlHover = 2.dp
-        val controlPressed = 0.dp
-        val accent = 1.dp
-        val accentPressed = 0.dp
-        val thumb = 1.dp
-        val raised = 1.dp
-        val overlay = 8.dp
-        val dialog = 24.dp
+        object Light {
+            val well = listOf(
+                ShadowLayer(true, 0.dp, 1.dp, 1.dp, 0.dp, Color(red = 30/255f, green = 24/255f, blue = 60/255f, alpha = 0.05f)),
+            )
+            val control = listOf(
+                ShadowLayer(true, 0.dp, 1.dp, 0.dp, 0.dp, Color(red = 255/255f, green = 255/255f, blue = 255/255f, alpha = 0.7f)),
+                ShadowLayer(false, 0.dp, 1.dp, 0.dp, 0.dp, Color(red = 30/255f, green = 24/255f, blue = 60/255f, alpha = 0.06f)),
+                ShadowLayer(false, 0.dp, 1.dp, 2.dp, 0.dp, Color(red = 30/255f, green = 24/255f, blue = 60/255f, alpha = 0.08f)),
+            )
+            val controlHover = listOf(
+                ShadowLayer(true, 0.dp, 1.dp, 0.dp, 0.dp, Color(red = 255/255f, green = 255/255f, blue = 255/255f, alpha = 0.7f)),
+                ShadowLayer(false, 0.dp, 1.dp, 0.dp, 0.dp, Color(red = 30/255f, green = 24/255f, blue = 60/255f, alpha = 0.07f)),
+                ShadowLayer(false, 0.dp, 2.dp, 4.dp, 0.dp, Color(red = 30/255f, green = 24/255f, blue = 60/255f, alpha = 0.1f)),
+            )
+            val controlPressed = listOf(
+                ShadowLayer(true, 0.dp, 1.dp, 2.dp, 0.dp, Color(red = 30/255f, green = 24/255f, blue = 60/255f, alpha = 0.12f)),
+            )
+            val accent = listOf(
+                ShadowLayer(true, 0.dp, 1.dp, 0.dp, 0.dp, Color(red = 255/255f, green = 255/255f, blue = 255/255f, alpha = 0.12f)),
+                ShadowLayer(false, 0.dp, 1.dp, 0.dp, 0.dp, Color(red = 5/255f, green = 60/255f, blue = 52/255f, alpha = 0.25f)),
+                ShadowLayer(false, 0.dp, 1.dp, 2.dp, 0.dp, Color(red = 5/255f, green = 60/255f, blue = 52/255f, alpha = 0.18f)),
+            )
+            val accentPressed = listOf(
+                ShadowLayer(true, 0.dp, 1.dp, 2.dp, 0.dp, Color(red = 0/255f, green = 0/255f, blue = 0/255f, alpha = 0.25f)),
+            )
+            val thumb = listOf(
+                ShadowLayer(false, 0.dp, 0.dp, 0.dp, 1.dp, Color(red = 30/255f, green = 24/255f, blue = 60/255f, alpha = 0.1f)),
+                ShadowLayer(false, 0.dp, 1.dp, 3.dp, 0.dp, Color(red = 30/255f, green = 24/255f, blue = 60/255f, alpha = 0.18f)),
+            )
+            val raised = listOf(
+                ShadowLayer(false, 0.dp, 1.dp, 2.dp, 0.dp, Color(red = 30/255f, green = 24/255f, blue = 60/255f, alpha = 0.05f)),
+            )
+            val overlay = listOf(
+                ShadowLayer(false, 0.dp, 0.dp, 0.dp, 1.dp, Color(red = 30/255f, green = 24/255f, blue = 60/255f, alpha = 0.04f)),
+                ShadowLayer(false, 0.dp, 8.dp, 24.dp, -6.dp, Color(red = 30/255f, green = 24/255f, blue = 60/255f, alpha = 0.18f)),
+            )
+            val dialog = listOf(
+                ShadowLayer(false, 0.dp, 0.dp, 0.dp, 1.dp, Color(red = 30/255f, green = 24/255f, blue = 60/255f, alpha = 0.04f)),
+                ShadowLayer(false, 0.dp, 24.dp, 48.dp, -12.dp, Color(red = 30/255f, green = 24/255f, blue = 60/255f, alpha = 0.26f)),
+            )
+        }
+        object Dark {
+            val well = listOf(
+                ShadowLayer(true, 0.dp, 1.dp, 2.dp, 0.dp, Color(red = 0/255f, green = 0/255f, blue = 0/255f, alpha = 0.35f)),
+            )
+            val control = listOf(
+                ShadowLayer(true, 0.dp, 1.dp, 0.dp, 0.dp, Color(red = 255/255f, green = 255/255f, blue = 255/255f, alpha = 0.05f)),
+                ShadowLayer(false, 0.dp, 1.dp, 0.dp, 0.dp, Color(red = 0/255f, green = 0/255f, blue = 0/255f, alpha = 0.4f)),
+                ShadowLayer(false, 0.dp, 1.dp, 2.dp, 0.dp, Color(red = 0/255f, green = 0/255f, blue = 0/255f, alpha = 0.35f)),
+            )
+            val controlHover = listOf(
+                ShadowLayer(true, 0.dp, 1.dp, 0.dp, 0.dp, Color(red = 255/255f, green = 255/255f, blue = 255/255f, alpha = 0.06f)),
+                ShadowLayer(false, 0.dp, 1.dp, 0.dp, 0.dp, Color(red = 0/255f, green = 0/255f, blue = 0/255f, alpha = 0.45f)),
+                ShadowLayer(false, 0.dp, 2.dp, 4.dp, 0.dp, Color(red = 0/255f, green = 0/255f, blue = 0/255f, alpha = 0.4f)),
+            )
+            val controlPressed = listOf(
+                ShadowLayer(true, 0.dp, 1.dp, 2.dp, 0.dp, Color(red = 0/255f, green = 0/255f, blue = 0/255f, alpha = 0.45f)),
+            )
+            val accent = listOf(
+                ShadowLayer(true, 0.dp, 1.dp, 0.dp, 0.dp, Color(red = 255/255f, green = 255/255f, blue = 255/255f, alpha = 0.25f)),
+                ShadowLayer(false, 0.dp, 1.dp, 0.dp, 0.dp, Color(red = 0/255f, green = 0/255f, blue = 0/255f, alpha = 0.4f)),
+                ShadowLayer(false, 0.dp, 1.dp, 2.dp, 0.dp, Color(red = 0/255f, green = 0/255f, blue = 0/255f, alpha = 0.35f)),
+            )
+            val accentPressed = listOf(
+                ShadowLayer(true, 0.dp, 1.dp, 2.dp, 0.dp, Color(red = 0/255f, green = 20/255f, blue = 16/255f, alpha = 0.35f)),
+            )
+            val thumb = listOf(
+                ShadowLayer(false, 0.dp, 0.dp, 0.dp, 1.dp, Color(red = 0/255f, green = 0/255f, blue = 0/255f, alpha = 0.4f)),
+                ShadowLayer(false, 0.dp, 1.dp, 3.dp, 0.dp, Color(red = 0/255f, green = 0/255f, blue = 0/255f, alpha = 0.5f)),
+            )
+            val raised = listOf(
+                ShadowLayer(false, 0.dp, 1.dp, 2.dp, 0.dp, Color(red = 0/255f, green = 0/255f, blue = 0/255f, alpha = 0.4f)),
+            )
+            val overlay = listOf(
+                ShadowLayer(false, 0.dp, 0.dp, 0.dp, 1.dp, Color(red = 0/255f, green = 0/255f, blue = 0/255f, alpha = 0.4f)),
+                ShadowLayer(false, 0.dp, 8.dp, 24.dp, -6.dp, Color(red = 0/255f, green = 0/255f, blue = 0/255f, alpha = 0.6f)),
+            )
+            val dialog = listOf(
+                ShadowLayer(false, 0.dp, 0.dp, 0.dp, 1.dp, Color(red = 0/255f, green = 0/255f, blue = 0/255f, alpha = 0.45f)),
+                ShadowLayer(false, 0.dp, 24.dp, 48.dp, -12.dp, Color(red = 0/255f, green = 0/255f, blue = 0/255f, alpha = 0.75f)),
+            )
+        }
     }
 
     object Interaction {
@@ -203,6 +283,22 @@ object Tokens {
         val strokeStrong = 1.5.dp
         val focusWidth = 2.dp
         val focusOffset = 2.dp
+        val menuMaxHeight = 320.dp
+        val dialogWidth = 440.dp
+        val dialogMargin = 32.dp
+        val switchWidth = 36.dp
+        val switchTrackHeight = 20.dp
+        val switchThumbWidth = 20.dp
+        val switchThumbHeight = 14.dp
+        val switchInset = 2.dp
+        val switchTravel = 10.dp
+        val checkboxSize = 18.dp
+        val checkboxMark = 12.dp
+        val menuSideOffset = 6.dp
+        val menuCollisionPadding = 8.dp
+        val menuViewportPadding = 4.dp
+        val selectItemMinHeight = 30.dp
+        val menuItemMinHeight = 28.dp
     }
 
     data class EasingCurve(val x1: Float, val y1: Float, val x2: Float, val y2: Float)

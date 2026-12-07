@@ -46,6 +46,14 @@ function composeColor(hex) {
     : `Color(0x${value.slice(6)}${value.slice(0, 6)})`;
 }
 
+function composeColorFromRgba(rgba) {
+  const m = rgba.match(/rgba\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*([\d.]+)\s*\)/);
+  if (!m) {
+    throw new Error(`Warna rgba tidak valid: ${rgba}`);
+  }
+  return `Color(red = ${m[1]}/255f, green = ${m[2]}/255f, blue = ${m[3]}/255f, alpha = ${m[4]}f)`;
+}
+
 function renderColorsBlock(name, colors) {
   const lines = [`        object ${name} {`];
   for (const [key, value] of Object.entries(colors)) {
@@ -120,9 +128,30 @@ function renderKotlin() {
 
   blocks.push("");
   blocks.push("    object Shadow {");
-  for (const [key, value] of Object.entries(tokens.shadow.android)) {
-    blocks.push(`        val ${key} = ${value}.dp`);
+  blocks.push("        object Light {");
+  for (const [key, layers] of Object.entries(tokens.shadow.light)) {
+    blocks.push(`            val ${key} = listOf(`);
+    for (const layer of layers) {
+      blocks.push(
+        `                ShadowLayer(${layer.inset}, ${layer.x}.dp, ${layer.y}.dp, ` +
+          `${layer.blur}.dp, ${layer.spread}.dp, ${composeColorFromRgba(layer.color)}),`,
+      );
+    }
+    blocks.push("            )");
   }
+  blocks.push("        }");
+  blocks.push("        object Dark {");
+  for (const [key, layers] of Object.entries(tokens.shadow.dark)) {
+    blocks.push(`            val ${key} = listOf(`);
+    for (const layer of layers) {
+      blocks.push(
+        `                ShadowLayer(${layer.inset}, ${layer.x}.dp, ${layer.y}.dp, ` +
+          `${layer.blur}.dp, ${layer.spread}.dp, ${composeColorFromRgba(layer.color)}),`,
+      );
+    }
+    blocks.push("            )");
+  }
+  blocks.push("        }");
   blocks.push("    }");
 
   blocks.push("");
@@ -177,9 +206,22 @@ function renderCssVariables(colors) {
   return lines.join("\n");
 }
 
+function numCss(v) {
+  return v === 0 ? "0" : `${v}px`;
+}
+
+function renderCssShadowLayer(layer) {
+  const parts = [];
+  if (layer.inset) parts.push("inset");
+  parts.push(numCss(layer.x), numCss(layer.y), numCss(layer.blur));
+  if (layer.spread !== 0) parts.push(numCss(layer.spread));
+  parts.push(layer.color);
+  return parts.join(" ");
+}
+
 function renderCssShadowVariables(shadows) {
   return Object.entries(shadows)
-    .map(([key, value]) => `  --shadow-${kebab(key)}: ${value};`)
+    .map(([key, layers]) => `  --shadow-${kebab(key)}: ${layers.map(renderCssShadowLayer).join(", ")};`)
     .join("\n");
 }
 
