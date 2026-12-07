@@ -1,6 +1,7 @@
 package com.eryzee.ruviia.ui
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -56,8 +57,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
@@ -70,7 +74,9 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -82,9 +88,11 @@ import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
@@ -96,10 +104,12 @@ import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import android.provider.Settings
 import com.eryzee.ruviia.R
+import com.eryzee.ruviia.theme.RuviiaTheme
 import com.eryzee.ruviia.theme.ShadowLayer
 import com.eryzee.ruviia.theme.Tokens
 import com.eryzee.ruviia.theme.currentColors
 import com.eryzee.ruviia.theme.currentShadows
+import kotlin.math.abs
 import kotlin.math.min
 import kotlin.math.sqrt
 import kotlinx.coroutines.launch
@@ -240,13 +250,19 @@ fun Button(
         label = "buttonStateProgress",
     )
     val background = lerpColor(restBackground, activeBackground, stateProgress)
-    val foreground = when {
-        !enabled -> c.inkDisabled
-        ButtonVariant.Danger == variant -> c.onDanger
-        ButtonVariant.Primary == variant -> c.onPrimary
-        ButtonVariant.Ghost == variant -> c.inkSecondary
-        else -> c.inkPrimary
-    }
+    val foreground by animateColorAsState(
+        targetValue = when {
+            !enabled -> c.inkDisabled
+            ButtonVariant.Danger == variant -> c.onDanger
+            ButtonVariant.Primary == variant -> c.onPrimary
+            ButtonVariant.Ghost == variant && (pressed || hovered) -> c.inkPrimary
+            ButtonVariant.Ghost == variant -> c.inkSecondary
+            else -> c.inkPrimary
+        },
+        animationSpec = tween<Color>(durationMillis = durationMillis, easing = colorEasing),
+        label = "buttonForeground",
+    )
+    val contentStyle = if (size == ButtonSize.Small) Tokens.Typography.label else Tokens.Typography.bodyStrong
     val borderColor = when {
         !enabled -> Color.Transparent
         ButtonVariant.Secondary == variant -> c.lineSubtle
@@ -321,13 +337,17 @@ fun Button(
                 )
                 .padding(horizontal = paddingHorizontal)
                 .then(if (fullWidth) Modifier.fillMaxWidth() else Modifier),
-            horizontalArrangement = Arrangement.spacedBy(Tokens.Spacing.iconGap, Alignment.CenterHorizontally),
+            horizontalArrangement = Arrangement.spacedBy(Tokens.Spacing.iconGap),
             verticalAlignment = Alignment.CenterVertically,
-        ) rowButton@{
-            CompositionLocalProvider(LocalContentColor provides foreground) {
+        ) {
+            val iconSize = if (size == ButtonSize.Large) Tokens.Interaction.iconMd else Tokens.Interaction.iconSm
+            CompositionLocalProvider(
+                LocalContentColor provides foreground,
+                LocalTextStyle provides contentStyle,
+            ) {
                 if (iconStart != null) {
                     Box(
-                        modifier = Modifier.size(Tokens.Interaction.iconMd),
+                        modifier = Modifier.size(iconSize),
                         contentAlignment = Alignment.Center,
                     ) {
                         CompositionLocalProvider(LocalContentColor provides foreground) {
@@ -335,15 +355,10 @@ fun Button(
                         }
                     }
                 }
-                Box(
-                    modifier = Modifier.weight(1f),
-                    contentAlignment = Alignment.CenterStart,
-                ) {
-                    content(this@rowButton)
-                }
+                content(this)
                 if (iconEnd != null) {
                     Box(
-                        modifier = Modifier.size(Tokens.Interaction.iconMd),
+                        modifier = Modifier.size(iconSize),
                         contentAlignment = Alignment.Center,
                     ) {
                         CompositionLocalProvider(LocalContentColor provides foreground) {
@@ -374,12 +389,14 @@ fun Input(
     keyboardActions: KeyboardActions = KeyboardActions.Default,
     visualTransformation: VisualTransformation = VisualTransformation.None,
     singleLine: Boolean = true,
+    placeholder: (@Composable () -> Unit)? = null,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     val hovered by interaction.collectIsHoveredAsState()
     val c = currentColors()
     val s = currentShadows()
+    val density = LocalDensity.current
 
     val inputShape = when (shape) {
         ButtonShape.Default -> RoundedCornerShape(Tokens.Radius.md)
@@ -390,27 +407,37 @@ fun Input(
         ButtonSize.Medium -> Tokens.Interaction.controlMd
         ButtonSize.Large -> Tokens.Interaction.controlLg
     }
+    val innerPadding = if (size == ButtonSize.Small) Tokens.Spacing.sm else Tokens.Spacing.md
 
-    val borderColor = when {
-        invalid -> c.danger
-        focused -> c.focusRing
-        hovered -> c.lineStrong
-        else -> c.lineSubtle
-    }
-    val shadowSpec = when {
-        !enabled -> shadowOf(emptyList())
-        invalid -> shadowOf(s.control)
-        focused || hovered -> shadowOf(s.control)
-        else -> shadowOf(s.well)
-    }
+    // CSS: transition: border-color var(--duration-fast) var(--ease-standard);
+    val reduceMotion = rememberReduceMotion()
+    val borderColor by animateColorAsState(
+        targetValue = when {
+            invalid -> c.danger
+            focused -> c.focusRing
+            hovered -> c.lineStrong
+            else -> c.lineSubtle
+        },
+        animationSpec = tween(
+            durationMillis = if (reduceMotion) 0 else Tokens.Motion.fastMillis,
+            easing = CubicBezierEasing(
+                Tokens.Motion.standard.x1, Tokens.Motion.standard.y1,
+                Tokens.Motion.standard.x2, Tokens.Motion.standard.y2,
+            ),
+        ),
+        label = "inputBorderColor",
+    )
+    // CSS: box-shadow: var(--shadow-well) always; :disabled sets box-shadow: none.
+    val shadowSpec = if (enabled) shadowOf(s.well) else shadowOf(emptyList())
 
     val textColor = if (enabled) c.inkPrimary else c.inkDisabled
-    val textEntry = if (numeric) Tokens.Typography.numberBody else Tokens.Typography.body
+    val textEntry = when {
+        numeric -> if (size == ButtonSize.Small) Tokens.Typography.number else Tokens.Typography.numberBody
+        size == ButtonSize.Small -> Tokens.Typography.label
+        else -> Tokens.Typography.body
+    }
 
-    Box(
-        modifier = modifier
-            .defaultMinSize(minHeight = Tokens.Interaction.touchTargetAndroid),
-    ) {
+    Box(modifier = modifier) {
         Box(
             modifier = Modifier
                 .heightIn(min = inputHeight)
@@ -418,14 +445,44 @@ fun Input(
                 .insetShadow(shadowSpec.inset, inputShape)
                 .clip(inputShape)
                 .background(c.field)
-                .border(
-                    if (focused || invalid) Tokens.Interaction.focusWidth else Tokens.Interaction.strokeHairline,
-                    borderColor,
-                    inputShape,
-                )
-                .padding(horizontal = Tokens.Spacing.md),
+                // CSS: border stays 1px; the focus ring is a 2px outline centred on the
+                // same edge (outline-offset: -1 * stroke-hairline), so the box does not grow.
+                .border(Tokens.Interaction.strokeHairline, borderColor, inputShape)
+                .drawBehind {
+                    if (focused) {
+                        val ringPx = with(density) { Tokens.Interaction.focusWidth.toPx() }
+                        val half = ringPx / 2f
+                        val corner = with(density) {
+                            (if (shape == ButtonShape.Pill) inputHeight / 2f else Tokens.Radius.md).toPx()
+                        }
+                        drawRoundRect(
+                            color = borderColor,
+                            topLeft = Offset(half, half),
+                            size = Size(this.size.width - ringPx, this.size.height - ringPx),
+                            cornerRadius = CornerRadius(corner),
+                            style = Stroke(width = ringPx, join = StrokeJoin.Round),
+                        )
+                    }
+                }
+                .padding(horizontal = innerPadding),
             contentAlignment = Alignment.Center,
         ) {
+            if (placeholder != null && value.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .fillMaxHeight()
+                        .padding(horizontal = innerPadding),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    CompositionLocalProvider(
+                        LocalTextStyle provides textEntry,
+                        LocalContentColor provides c.inkTertiary,
+                    ) {
+                        placeholder()
+                    }
+                }
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -521,6 +578,7 @@ fun TextField(
             keyboardActions = keyboardActions,
             visualTransformation = visualTransformation,
             singleLine = singleLine,
+            placeholder = placeholder,
         )
         val message = error ?: hint
         if (message != null) {
@@ -565,7 +623,8 @@ fun <T> SegmentedControl(
         ButtonSize.Large -> Tokens.Interaction.controlLg
     }
     val itemPadding = when (size) {
-        ButtonSize.Small -> Tokens.Spacing.xs
+        // CSS: .sm .item { padding-inline: var(--space-2) }, .item: var(--space-3)
+        ButtonSize.Small -> Tokens.Spacing.sm
         ButtonSize.Medium -> Tokens.Spacing.md
         ButtonSize.Large -> Tokens.Spacing.lg
     }
@@ -575,7 +634,10 @@ fun <T> SegmentedControl(
 
     val trayPadding = Tokens.Spacing.half
     val itemGap = Tokens.Spacing.half
-    val trayHeight = controlHeight + trayPadding * 2
+    // CSS: .root { height: var(--size-control-md); padding: var(--space-0-5) } dan
+    // .item menegak ke sisa kotak isi (32dp). Target sentuh 48dp tetap di luar
+    // tray (touchHeight), bukan memperbesar tampilan tray.
+    val trayHeight = controlHeight
     val itemVisualHeight = (trayHeight - trayPadding * 2).coerceAtLeast(Tokens.Spacing.half)
     val touchHeight = Tokens.Interaction.touchTargetAndroid
     val density = LocalDensity.current
@@ -754,12 +816,25 @@ fun <T> SegmentedControl(
                                     val itemInteraction = remember(option.value) { MutableInteractionSource() }
                                     val itemPressed by itemInteraction.collectIsPressedAsState()
                                     val itemHovered by itemInteraction.collectIsHoveredAsState()
-                                    val labelColor = when {
+                                    val labelTarget = when {
                                         !option.enabled -> c.inkDisabled
                                         selected -> c.inkPrimary
                                         itemPressed || itemHovered -> c.inkPrimary
                                         else -> c.inkSecondary
                                     }
+                                    // CSS: .item { transition: color var(--duration-fast) var(--ease-standard) }
+                                    val labelColor by animateColorAsState(
+                                        targetValue = labelTarget,
+                                        animationSpec = if (reduceMotion) {
+                                            tween<Color>(durationMillis = 0)
+                                        } else {
+                                            tween(
+                                                durationMillis = Tokens.Motion.fastMillis,
+                                                easing = indicatorEasing,
+                                            )
+                                        },
+                                        label = "segmentedLabelColor$index",
+                                    )
                                     Box(
                                         modifier = Modifier
                                             .then(if (useEqualSegments) Modifier.weight(1f) else Modifier)
@@ -855,7 +930,8 @@ fun <T> SegmentedControl(
                                             option.count?.let { count ->
                                                 Text(
                                                     text = count.toString(),
-                                                    style = Tokens.Typography.caption.merge(
+                                                    // CSS: .count { font: var(--text-number-caption) }
+                                                    style = Tokens.Typography.numberCaption.merge(
                                                         TextStyle(
                                                             color = if (selected) c.inkSecondary else c.inkTertiary,
                                                         ),
@@ -941,6 +1017,7 @@ private fun rememberReduceMotion(): Boolean {
 }
 
 // ------------------------------------------------------------ Select
+// Port: components/molecules/Select (Select.module.css, atoms/FieldButton/FieldButton.module.css)
 
 data class SelectOption<T>(
     val value: T,
@@ -950,11 +1027,16 @@ data class SelectOption<T>(
     val disabled: Boolean = false,
 )
 
+data class SelectGroup<T>(
+    val label: String,
+    val options: List<SelectOption<T>>,
+)
+
 @Composable
 fun <T> Select(
     label: String,
     selectedValue: T?,
-    options: List<SelectOption<T>>,
+    options: List<SelectOption<T>> = emptyList(),
     onSelected: (T) -> Unit,
     modifier: Modifier = Modifier,
     placeholder: String = stringResource(R.string.account_select_placeholder),
@@ -963,15 +1045,22 @@ fun <T> Select(
     disabled: Boolean = false,
     numeric: Boolean = false,
     labelHidden: Boolean = false,
+    groups: List<SelectGroup<T>> = emptyList(),
 ) {
     val c = currentColors()
     val s = currentShadows()
     val isError = error != null
     var expanded by remember { mutableStateOf(false) }
     var anchorWidthPx by remember { mutableIntStateOf(0) }
+    var anchorLeftPx by remember { mutableIntStateOf(0) }
+    var anchorRightGapPx by remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
     val focusManager = LocalFocusManager.current
-    val selectedLabel = options.firstOrNull { it.value == selectedValue }?.label ?: placeholder
+    val entries: List<Pair<String?, SelectOption<T>>> =
+        if (groups.isEmpty()) options.map { null to it } else groups.flatMap { group -> group.options.map { group.label to it } }
+    val selectedOption = entries.firstOrNull { it.second.value == selectedValue }?.second
+    val selectedLabel = selectedOption?.label ?: placeholder
+    val hasSelection = selectedOption != null
     val accessibilityLabel = "$label, $selectedLabel"
     val shape = RoundedCornerShape(Tokens.Radius.md)
 
@@ -983,17 +1072,24 @@ fun <T> Select(
             Text(
                 text = label,
                 style = Tokens.Typography.label.merge(
-                    TextStyle(color = if (disabled) c.inkDisabled else if (isError) c.danger else c.inkSecondary),
+                    TextStyle(color = if (disabled) c.inkDisabled else c.inkSecondary),
                 ),
             )
         }
         Box(
-            modifier = modifier
+            modifier = Modifier
                 .fillMaxWidth()
-                .onGloballyPositioned { anchorWidthPx = it.size.width },
+                .onGloballyPositioned {
+                    anchorWidthPx = it.size.width
+                    val pos = it.positionInWindow()
+                    val rootWidth = it.findRootCoordinates().size.width
+                    anchorLeftPx = pos.x.toInt().coerceAtLeast(0)
+                    anchorRightGapPx = (rootWidth - (pos.x + it.size.width).toInt()).coerceAtLeast(0)
+                },
         ) {
             val interaction = remember { MutableInteractionSource() }
             val focused by interaction.collectIsFocusedAsState()
+            val showFocusRing = !disabled && (focused || expanded)
 
             Row(
                 modifier = Modifier
@@ -1004,14 +1100,18 @@ fun <T> Select(
                     .clip(shape)
                     .background(c.field)
                     .border(
-                        if (focused || isError) Tokens.Interaction.focusWidth else Tokens.Interaction.strokeHairline,
-                        if (isError) c.danger else if (focused) c.focusRing else c.lineSubtle,
+                        if (showFocusRing) Tokens.Interaction.focusWidth else Tokens.Interaction.strokeHairline,
+                        when {
+                            isError -> c.danger
+                            showFocusRing -> c.focusRing
+                            else -> c.lineSubtle
+                        },
                         shape,
                     )
                     .clickable(
                         interactionSource = interaction,
                         indication = null,
-                        enabled = !disabled && options.isNotEmpty(),
+                        enabled = !disabled && entries.isNotEmpty(),
                         role = Role.Button,
                         onClick = { expanded = !expanded },
                     )
@@ -1020,90 +1120,182 @@ fun <T> Select(
                         if (disabled) disabled()
                     }
                     .padding(horizontal = Tokens.Spacing.md),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(Tokens.Spacing.sm),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     text = selectedLabel,
                     modifier = Modifier.weight(1f),
-                    color = if (disabled) c.inkDisabled else c.inkPrimary,
-                    style = Tokens.Typography.body.merge(
-                        TextStyle(color = if (disabled) c.inkDisabled else c.inkPrimary),
-                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    color = if (disabled) c.inkDisabled else if (hasSelection) c.inkPrimary else c.inkTertiary,
+                    style = if (hasSelection && numeric) Tokens.Typography.number else Tokens.Typography.body,
                 )
                 Chevron(expanded = expanded, color = if (disabled) c.inkDisabled else c.inkTertiary)
             }
 
-            if (expanded && options.isNotEmpty() && anchorWidthPx > 0) {
+            if (expanded && entries.isNotEmpty() && anchorWidthPx > 0) {
                 val width = with(density) { anchorWidthPx.toDp() }
+                val overlayDrop = shadowOf(s.overlay).drop
+                val desiredPadLeft = overlayDrop.maxOfOrNull {
+                    (it.spread + it.blur * 1.25f - it.offsetX).coerceAtLeast(Tokens.Spacing.zero)
+                } ?: Tokens.Spacing.zero
+                val desiredPadRight = overlayDrop.maxOfOrNull {
+                    (it.spread + it.blur * 1.25f + it.offsetX).coerceAtLeast(Tokens.Spacing.zero)
+                } ?: Tokens.Spacing.zero
+                val desiredPadTop = (overlayDrop.maxOfOrNull {
+                    (it.spread + it.blur * 1.25f - it.offsetY).coerceAtLeast(Tokens.Spacing.zero)
+                } ?: Tokens.Spacing.zero) + Tokens.Spacing.xs
+                val desiredPadBottom = overlayDrop.maxOfOrNull {
+                    (it.spread + it.blur * 1.25f + it.offsetY).coerceAtLeast(Tokens.Spacing.zero)
+                } ?: Tokens.Spacing.zero
+
+                val padStart = minOf(desiredPadLeft, with(density) { anchorLeftPx.toDp() })
+                val padEnd = minOf(desiredPadRight, with(density) { anchorRightGapPx.toDp() })
+                val padStartPx = with(density) { padStart.roundToPx() }
+                val padEndPx = with(density) { padEnd.roundToPx() }
+                val padTopPx = with(density) { desiredPadTop.roundToPx() }
+                val padBottomPx = with(density) { desiredPadBottom.roundToPx() }
+                val sideOffsetPx = with(density) { Tokens.Interaction.menuSideOffset.roundToPx() }
+                val collisionPaddingPx = with(density) { Tokens.Interaction.menuCollisionPadding.roundToPx() }
+
                 Popup(
-                    popupPositionProvider = BelowOrAboveAnchor(anchorWidthPx),
+                    popupPositionProvider = BelowOrAboveAnchor(
+                        anchorWidth = anchorWidthPx,
+                        sideOffsetPx = sideOffsetPx,
+                        collisionPaddingPx = collisionPaddingPx,
+                        padStartPx = padStartPx,
+                        padEndPx = padEndPx,
+                        padTopPx = padTopPx,
+                        padBottomPx = padBottomPx,
+                    ),
                     onDismissRequest = { expanded = false },
                     properties = PopupProperties(focusable = true),
                 ) {
-                    Column(
+                    val reduceMotion = rememberReduceMotion()
+                    val enter = remember { Animatable(if (reduceMotion) 1f else 0f) }
+                    LaunchedEffect(Unit) {
+                        enter.animateTo(
+                            targetValue = 1f,
+                            animationSpec = tween<Float>(
+                                durationMillis = if (reduceMotion) 0 else Tokens.Motion.baseMillis,
+                                easing = CubicBezierEasing(
+                                    Tokens.Motion.standard.x1, Tokens.Motion.standard.y1,
+                                    Tokens.Motion.standard.x2, Tokens.Motion.standard.y2,
+                                ),
+                            ),
+                        )
+                    }
+                    val risePx = with(LocalDensity.current) { Tokens.Spacing.xs.toPx() }
+                    Box(
                         modifier = Modifier
-                            .width(width)
-                            .heightIn(max = Tokens.Interaction.menuMaxHeight)
-                            .dropShadow(shadowOf(s.overlay).drop, RoundedCornerShape(Tokens.Radius.lg))
-                            .insetShadow(shadowOf(s.overlay).inset, RoundedCornerShape(Tokens.Radius.lg))
-                            .clip(RoundedCornerShape(Tokens.Radius.lg))
-                            .background(c.raised)
-                            .padding(Tokens.Spacing.xs)
-                            .verticalScroll(rememberScrollState()),
+                            .graphicsLayer {
+                                alpha = enter.value
+                                translationY = (enter.value - 1f) * risePx
+                            }
+                            .padding(
+                                start = padStart,
+                                end = padEnd,
+                                top = desiredPadTop,
+                                bottom = desiredPadBottom,
+                            ),
                     ) {
-                        options.forEachIndexed { index, option ->
-                            val selected = option.value == selectedValue
-                            val itemInteraction = remember(option.value) { MutableInteractionSource() }
-                            val itemPressed by itemInteraction.collectIsPressedAsState()
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .defaultMinSize(minHeight = Tokens.Interaction.menuItemMinHeight)
-                                    .then(if (selected) Modifier.background(c.accentSoft) else Modifier)
-                                    .then(if (itemPressed && !option.disabled) Modifier.background(c.controlHover) else Modifier)
-                                    .clickable(
-                                        enabled = !option.disabled,
-                                        role = Role.RadioButton,
-                                        onClick = { if (!option.disabled) { onSelected(option.value); expanded = false } },
-                                    )
-                                    .semantics {
-                                        this.selected = selected
-                                        if (option.disabled) disabled()
-                                    }
-                                    .padding(vertical = Tokens.Spacing.xs, horizontal = Tokens.Spacing.sm),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                option.icon?.let {
-                                    Box(
-                                        modifier = Modifier.size(Tokens.Interaction.iconSm),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        CompositionLocalProvider(LocalContentColor provides c.inkSecondary) {
-                                            it()
-                                        }
-                                    }
-                                }
-                                Column(
-                                    modifier = Modifier.weight(1f),
-                                ) {
+                        Column(
+                            modifier = Modifier
+                                .width(width)
+                                .heightIn(max = Tokens.Interaction.menuMaxHeight)
+                                .dropShadow(overlayDrop, RoundedCornerShape(Tokens.Radius.lg))
+                                .insetShadow(shadowOf(s.overlay).inset, RoundedCornerShape(Tokens.Radius.lg))
+                                .clip(RoundedCornerShape(Tokens.Radius.lg))
+                                .background(c.raised)
+                                .padding(Tokens.Spacing.xs)
+                                .verticalScroll(rememberScrollState()),
+                        ) {
+                            var groupLabel: String? = null
+                            entries.forEach { (groupTitle, option) ->
+                                if (groupTitle != null && groupTitle != groupLabel) {
+                                    groupLabel = groupTitle
                                     Text(
-                                        text = option.label,
-                                        style = Tokens.Typography.label.merge(
-                                            TextStyle(color = if (option.disabled) c.inkDisabled else c.inkPrimary),
+                                        text = groupTitle.uppercase(),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(
+                                                top = Tokens.Spacing.sm,
+                                                start = Tokens.Spacing.sm,
+                                                bottom = Tokens.Spacing.xs,
+                                                end = Tokens.Spacing.sm,
+                                            ),
+                                        style = Tokens.Typography.overline.merge(
+                                            TextStyle(color = c.inkTertiary),
                                         ),
                                     )
-                                    option.description?.let { desc ->
+                                }
+                                val selected = option.value == selectedValue
+                                val itemInteraction = remember(option.value) { MutableInteractionSource() }
+                                val itemPressed by itemInteraction.collectIsPressedAsState()
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .defaultMinSize(minHeight = Tokens.Interaction.touchTargetAndroid)
+                                        .clip(shape)
+                                        .then(
+                                            if (selected || (itemPressed && !option.disabled)) {
+                                                Modifier.background(
+                                                    if (selected) c.accentSoft else c.controlHover,
+                                                    shape = shape,
+                                                )
+                                            } else {
+                                                Modifier
+                                            },
+                                        )
+                                        .clickable(
+                                            interactionSource = itemInteraction,
+                                            indication = null,
+                                            enabled = !option.disabled,
+                                            role = Role.RadioButton,
+                                            onClick = { if (!option.disabled) { onSelected(option.value); expanded = false } },
+                                        )
+                                        .semantics {
+                                            this.selected = selected
+                                            if (option.disabled) disabled()
+                                        }
+                                        .padding(vertical = Tokens.Spacing.sm, horizontal = Tokens.Spacing.md),
+                                    horizontalArrangement = Arrangement.spacedBy(Tokens.Spacing.md),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    option.icon?.let {
+                                        Box(
+                                            modifier = Modifier.size(Tokens.Interaction.iconSm),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            CompositionLocalProvider(LocalContentColor provides c.inkSecondary) {
+                                                it()
+                                            }
+                                        }
+                                    }
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                    ) {
                                         Text(
-                                            text = desc,
-                                            style = Tokens.Typography.caption.merge(
-                                                TextStyle(color = c.inkTertiary),
+                                            text = option.label,
+                                            style = (if (numeric) Tokens.Typography.number else Tokens.Typography.label).merge(
+                                                TextStyle(color = if (option.disabled) c.inkDisabled else c.inkPrimary),
                                             ),
                                         )
+                                        option.description?.let { desc ->
+                                            Text(
+                                                text = desc,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis,
+                                                style = Tokens.Typography.caption.merge(
+                                                    TextStyle(color = c.inkTertiary),
+                                                ),
+                                            )
+                                        }
                                     }
-                                }
-                                if (selected) {
-                                    CheckIcon(color = c.accentText)
+                                    if (selected) {
+                                        CheckIcon(color = c.accentText)
+                                    }
                                 }
                             }
                         }
@@ -1388,6 +1580,12 @@ fun Switch(
 
 private class BelowOrAboveAnchor(
     private val anchorWidth: Int,
+    private val sideOffsetPx: Int,
+    private val collisionPaddingPx: Int,
+    private val padStartPx: Int,
+    private val padEndPx: Int,
+    private val padTopPx: Int,
+    private val padBottomPx: Int,
 ) : PopupPositionProvider {
     override fun calculatePosition(
         anchorBounds: IntRect,
@@ -1395,18 +1593,24 @@ private class BelowOrAboveAnchor(
         layoutDirection: LayoutDirection,
         popupContentSize: IntSize,
     ): IntOffset {
-        val width = maxOf(anchorWidth, popupContentSize.width)
-        val left = when (layoutDirection) {
+        val visualWidth = (popupContentSize.width - padStartPx - padEndPx).coerceAtLeast(anchorWidth)
+        val visualHeight = (popupContentSize.height - padTopPx - padBottomPx).coerceAtLeast(0)
+        val maxVisualLeft = (windowSize.width - collisionPaddingPx - visualWidth).coerceAtLeast(collisionPaddingPx)
+        val rawVisualLeft = when (layoutDirection) {
             LayoutDirection.Ltr -> anchorBounds.left
-            LayoutDirection.Rtl -> anchorBounds.right - width
-        }.coerceIn(0, (windowSize.width - width).coerceAtLeast(0))
-        val below = anchorBounds.bottom
-        val top = if (below + popupContentSize.height <= windowSize.height) {
-            below
-        } else {
-            (anchorBounds.top - popupContentSize.height).coerceAtLeast(0)
+            LayoutDirection.Rtl -> anchorBounds.right - visualWidth
         }
-        return IntOffset(left, top)
+        val visualLeft = rawVisualLeft.coerceIn(collisionPaddingPx, maxVisualLeft)
+        val x = (visualLeft - padStartPx).coerceAtLeast(0)
+
+        val visualTopBelow = anchorBounds.bottom + sideOffsetPx
+        val visualTop = if (visualTopBelow + visualHeight <= windowSize.height - collisionPaddingPx) {
+            visualTopBelow
+        } else {
+            (anchorBounds.top - sideOffsetPx - visualHeight).coerceAtLeast(collisionPaddingPx)
+        }
+        val y = (visualTop - padTopPx).coerceAtLeast(0)
+        return IntOffset(x, y)
     }
 }
 
@@ -1424,6 +1628,22 @@ fun Dialog(
     val c = currentColors()
     val s = currentShadows()
     val shape = RoundedCornerShape(Tokens.Radius.xl)
+    val reduceMotion = rememberReduceMotion()
+    // Arrive: scrim fade-in and 8dp rise, no scale (CSS Dialog.module.css .scrim/.dialog).
+    val arrive = remember { Animatable(if (reduceMotion) 1f else 0f) }
+    LaunchedEffect(Unit) {
+        arrive.animateTo(
+            targetValue = 1f,
+            animationSpec = tween<Float>(
+                durationMillis = if (reduceMotion) 0 else Tokens.Motion.slowMillis,
+                easing = CubicBezierEasing(
+                    Tokens.Motion.standard.x1, Tokens.Motion.standard.y1,
+                    Tokens.Motion.standard.x2, Tokens.Motion.standard.y2,
+                ),
+            ),
+        )
+    }
+    val risePx = with(LocalDensity.current) { Tokens.Motion.rise.toPx() }
 
     Box(
         modifier = modifier.fillMaxWidth(),
@@ -1433,13 +1653,17 @@ fun Dialog(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(c.scrim),
+                .background(c.scrim.copy(alpha = arrive.value)),
         )
         // Dialog container
         Box(
             modifier = Modifier
                 .widthIn(max = Tokens.Interaction.dialogWidth)
                 .padding(horizontal = Tokens.Interaction.dialogMargin)
+                .graphicsLayer {
+                    alpha = arrive.value
+                    translationY = (1f - arrive.value) * risePx
+                }
                 .dropShadow(shadowOf(s.dialog).drop, shape)
                 .insetShadow(shadowOf(s.dialog).inset, shape)
                 .clip(shape)
@@ -1593,31 +1817,1028 @@ private fun Chevron(expanded: Boolean, color: Color) {
             .size(Tokens.Interaction.iconSm)
             .graphicsLayer { rotationZ = rotation },
     ) {
+        val sx = size.width / 24f
+        val sy = size.height / 24f
         val path = Path().apply {
-            moveTo(6f, 9f)
-            lineTo(12f, 15f)
-            lineTo(18f, 9f)
+            moveTo(6f * sx, 9f * sy)
+            lineTo(12f * sx, 15f * sy)
+            lineTo(18f * sx, 9f * sy)
         }
         drawPath(
             path = path,
             color = color,
-            style = Stroke(width = 2f, cap = StrokeCap.Round),
+            style = Stroke(width = 1.5f * sx, cap = StrokeCap.Round, join = StrokeJoin.Round),
         )
     }
 }
 
 @Composable
 private fun CheckIcon(color: Color) {
-    Canvas(modifier = Modifier.size(Tokens.Interaction.iconMd)) {
+    Canvas(modifier = Modifier.size(Tokens.Interaction.iconSm)) {
+        val sx = size.width / 24f
+        val sy = size.height / 24f
         val path = Path().apply {
-            moveTo(5f, 13f)
-            lineTo(9f, 17f)
-            lineTo(19f, 7f)
+            moveTo(5f * sx, 13f * sy)
+            lineTo(9f * sx, 17f * sy)
+            lineTo(19f * sx, 7f * sy)
         }
         drawPath(
             path = path,
             color = color,
-            style = Stroke(width = 2.5f, cap = StrokeCap.Round, join = StrokeJoin.Round),
+            style = Stroke(width = 2f * sx, cap = StrokeCap.Round, join = StrokeJoin.Round),
         )
+    }
+}
+
+// ------------------------------------------------------------ Preview (Sesi 4a — Button)
+
+@Composable
+private fun ButtonPreviewColumn(content: @Composable () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        content()
+    }
+}
+
+@Preview(name = "Primary", showBackground = true)
+@Composable
+private fun ButtonPrimaryLight() {
+    RuviiaTheme(darkTheme = false) {
+        ButtonPreviewColumn { Button(onClick = {}) { Text("Send quote") } }
+    }
+}
+
+@Preview(name = "Primary gelap", showBackground = true, uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun ButtonPrimaryDark() {
+    RuviiaTheme(darkTheme = true) {
+        ButtonPreviewColumn { Button(onClick = {}) { Text("Send quote") } }
+    }
+}
+
+@Preview(name = "Secondary", showBackground = true)
+@Composable
+private fun ButtonSecondaryLight() {
+    RuviiaTheme(darkTheme = false) {
+        ButtonPreviewColumn { Button(onClick = {}) { Text("Save draft") } }
+    }
+}
+
+@Preview(name = "Secondary gelap", showBackground = true, uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun ButtonSecondaryDark() {
+    RuviiaTheme(darkTheme = true) {
+        ButtonPreviewColumn { Button(onClick = {}) { Text("Save draft") } }
+    }
+}
+
+@Preview(name = "Ghost", showBackground = true)
+@Composable
+private fun ButtonGhostLight() {
+    RuviiaTheme(darkTheme = false) {
+        ButtonPreviewColumn { Button(onClick = {}, variant = ButtonVariant.Ghost) { Text("Cancel") } }
+    }
+}
+
+@Preview(name = "Ghost gelap", showBackground = true, uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun ButtonGhostDark() {
+    RuviiaTheme(darkTheme = true) {
+        ButtonPreviewColumn { Button(onClick = {}, variant = ButtonVariant.Ghost) { Text("Cancel") } }
+    }
+}
+
+@Preview(name = "Danger", showBackground = true)
+@Composable
+private fun ButtonDangerLight() {
+    RuviiaTheme(darkTheme = false) {
+        ButtonPreviewColumn { Button(onClick = {}, variant = ButtonVariant.Danger) { Text("Delete") } }
+    }
+}
+
+@Preview(name = "Danger gelap", showBackground = true, uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun ButtonDangerDark() {
+    RuviiaTheme(darkTheme = true) {
+        ButtonPreviewColumn { Button(onClick = {}, variant = ButtonVariant.Danger) { Text("Delete") } }
+    }
+}
+
+@Preview(name = "Disabled", showBackground = true)
+@Composable
+private fun ButtonDisabledLight() {
+    RuviiaTheme(darkTheme = false) {
+        ButtonPreviewColumn {
+            Button(onClick = {}, enabled = false) { Text("Submit") }
+        }
+    }
+}
+
+@Preview(name = "Disabled gelap", showBackground = true, uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun ButtonDisabledDark() {
+    RuviiaTheme(darkTheme = true) {
+        ButtonPreviewColumn {
+            Button(onClick = {}, enabled = false) { Text("Submit") }
+        }
+    }
+}
+
+@Preview(name = "Sizes", showBackground = true)
+@Composable
+private fun ButtonSizesLight() {
+    RuviiaTheme(darkTheme = false) {
+        ButtonPreviewColumn {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Button(onClick = {}, size = ButtonSize.Small) { Text("New site") }
+                Button(onClick = {}) { Text("New site") }
+                Button(onClick = {}, size = ButtonSize.Large) { Text("New site") }
+            }
+        }
+    }
+}
+
+@Preview(name = "Sizes gelap", showBackground = true, uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun ButtonSizesDark() {
+    RuviiaTheme(darkTheme = true) {
+        ButtonPreviewColumn {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Button(onClick = {}, size = ButtonSize.Small) { Text("New site") }
+                Button(onClick = {}) { Text("New site") }
+                Button(onClick = {}, size = ButtonSize.Large) { Text("New site") }
+            }
+        }
+    }
+}
+
+@Preview(name = "InContext", showBackground = true)
+@Composable
+private fun ButtonInContextLight() {
+    RuviiaTheme(darkTheme = false) {
+        ButtonPreviewColumn {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Button(onClick = {}, variant = ButtonVariant.Ghost) { Text("Cancel") }
+                Button(onClick = {}) { Text("Save draft") }
+                Button(onClick = {}) { Text("Send quote") }
+            }
+        }
+    }
+}
+
+@Preview(name = "InContext gelap", showBackground = true, uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun ButtonInContextDark() {
+    RuviiaTheme(darkTheme = true) {
+        ButtonPreviewColumn {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Button(onClick = {}, variant = ButtonVariant.Ghost) { Text("Cancel") }
+                Button(onClick = {}) { Text("Save draft") }
+                Button(onClick = {}) { Text("Send quote") }
+            }
+        }
+    }
+}
+
+@Preview(name = "Pill", showBackground = true)
+@Composable
+private fun ButtonPillLight() {
+    RuviiaTheme(darkTheme = false) {
+        ButtonPreviewColumn { Button(onClick = {}, shape = ButtonShape.Pill) { Text("Save changes") } }
+    }
+}
+
+@Preview(name = "Pill gelap", showBackground = true, uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun ButtonPillDark() {
+    RuviiaTheme(darkTheme = true) {
+        ButtonPreviewColumn { Button(onClick = {}, shape = ButtonShape.Pill) { Text("Save changes") } }
+    }
+}
+
+// ------------------------------------------------------------ Preview (Sesi 4b — Input / TextField)
+
+@Composable
+private fun PreviewMagnifier() {
+    val color = LocalContentColor.current
+    Canvas(modifier = Modifier.size(Tokens.Interaction.iconSm)) {
+        drawCircle(color = color, radius = 5.5f, center = Offset(7f, 7f), style = Stroke(width = 1.5f))
+        drawLine(
+            color = color,
+            start = Offset(10f, 10f),
+            end = Offset(15.5f, 15.5f),
+            strokeWidth = 1.5f,
+        )
+    }
+}
+
+@Preview(name = "Default", showBackground = true)
+@Composable
+private fun InputDefaultLight() {
+    RuviiaTheme(darkTheme = false) {
+        ButtonPreviewColumn { Input(value = "", onValueChange = {}, placeholder = { Text("Client name") }) }
+    }
+}
+
+@Preview(name = "Default gelap", showBackground = true, uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun InputDefaultDark() {
+    RuviiaTheme(darkTheme = true) {
+        ButtonPreviewColumn { Input(value = "", onValueChange = {}, placeholder = { Text("Client name") }) }
+    }
+}
+
+@Preview(name = "Filled", showBackground = true)
+@Composable
+private fun InputFilledLight() {
+    RuviiaTheme(darkTheme = false) {
+        ButtonPreviewColumn { Input(value = "Kedai Lentera", onValueChange = {}) }
+    }
+}
+
+@Preview(name = "Filled gelap", showBackground = true, uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun InputFilledDark() {
+    RuviiaTheme(darkTheme = true) {
+        ButtonPreviewColumn { Input(value = "Kedai Lentera", onValueChange = {}) }
+    }
+}
+
+@Preview(name = "WithIcon", showBackground = true)
+@Composable
+private fun InputWithIconLight() {
+    RuviiaTheme(darkTheme = false) {
+        ButtonPreviewColumn {
+            Input(
+                value = "",
+                onValueChange = {},
+                iconStart = { PreviewMagnifier() },
+                placeholder = { Text("Search messages") },
+            )
+        }
+    }
+}
+
+@Preview(name = "WithIcon gelap", showBackground = true, uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun InputWithIconDark() {
+    RuviiaTheme(darkTheme = true) {
+        ButtonPreviewColumn {
+            Input(
+                value = "",
+                onValueChange = {},
+                iconStart = { PreviewMagnifier() },
+                placeholder = { Text("Search messages") },
+            )
+        }
+    }
+}
+
+@Preview(name = "Search", showBackground = true)
+@Composable
+private fun InputSearchLight() {
+    RuviiaTheme(darkTheme = false) {
+        ButtonPreviewColumn {
+            Input(
+                value = "",
+                onValueChange = {},
+                shape = ButtonShape.Pill,
+                iconStart = { PreviewMagnifier() },
+                placeholder = { Text("Search messages") },
+            )
+        }
+    }
+}
+
+@Preview(name = "Search gelap", showBackground = true, uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun InputSearchDark() {
+    RuviiaTheme(darkTheme = true) {
+        ButtonPreviewColumn {
+            Input(
+                value = "",
+                onValueChange = {},
+                shape = ButtonShape.Pill,
+                iconStart = { PreviewMagnifier() },
+                placeholder = { Text("Search messages") },
+            )
+        }
+    }
+}
+
+@Preview(name = "WithTrailing", showBackground = true)
+@Composable
+private fun InputWithTrailingLight() {
+    RuviiaTheme(darkTheme = false) {
+        ButtonPreviewColumn {
+            Input(
+                value = "18.500.000",
+                onValueChange = {},
+                numeric = true,
+                trailing = { Text("IDR") },
+            )
+        }
+    }
+}
+
+@Preview(name = "WithTrailing gelap", showBackground = true, uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun InputWithTrailingDark() {
+    RuviiaTheme(darkTheme = true) {
+        ButtonPreviewColumn {
+            Input(
+                value = "18.500.000",
+                onValueChange = {},
+                numeric = true,
+                trailing = { Text("IDR") },
+            )
+        }
+    }
+}
+
+@Preview(name = "Invalid", showBackground = true)
+@Composable
+private fun InputInvalidLight() {
+    RuviiaTheme(darkTheme = false) {
+        ButtonPreviewColumn { Input(value = "kedai@", onValueChange = {}, invalid = true) }
+    }
+}
+
+@Preview(name = "Invalid gelap", showBackground = true, uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun InputInvalidDark() {
+    RuviiaTheme(darkTheme = true) {
+        ButtonPreviewColumn { Input(value = "kedai@", onValueChange = {}, invalid = true) }
+    }
+}
+
+@Preview(name = "Disabled", showBackground = true)
+@Composable
+private fun InputDisabledLight() {
+    RuviiaTheme(darkTheme = false) {
+        ButtonPreviewColumn { Input(value = "Kedai Lentera", onValueChange = {}, enabled = false) }
+    }
+}
+
+@Preview(name = "Disabled gelap", showBackground = true, uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun InputDisabledDark() {
+    RuviiaTheme(darkTheme = true) {
+        ButtonPreviewColumn { Input(value = "Kedai Lentera", onValueChange = {}, enabled = false) }
+    }
+}
+
+@Preview(name = "Default", showBackground = true)
+@Composable
+private fun TextFieldDefaultLight() {
+    RuviiaTheme(darkTheme = false) {
+        ButtonPreviewColumn {
+            TextField(label = "Client name", value = "", onValueChange = {}, placeholder = { Text("Kedai Lentera") })
+        }
+    }
+}
+
+@Preview(name = "Default gelap", showBackground = true, uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun TextFieldDefaultDark() {
+    RuviiaTheme(darkTheme = true) {
+        ButtonPreviewColumn {
+            TextField(label = "Client name", value = "", onValueChange = {}, placeholder = { Text("Kedai Lentera") })
+        }
+    }
+}
+
+@Preview(name = "WithHint", showBackground = true)
+@Composable
+private fun TextFieldWithHintLight() {
+    RuviiaTheme(darkTheme = false) {
+        ButtonPreviewColumn {
+            TextField(
+                label = "Site address",
+                value = "arunika",
+                onValueChange = {},
+                numeric = true,
+                trailing = { Text(".eryzee.cloud") },
+                hint = "Lowercase letters, numbers and hyphens.",
+            )
+        }
+    }
+}
+
+@Preview(name = "WithHint gelap", showBackground = true, uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun TextFieldWithHintDark() {
+    RuviiaTheme(darkTheme = true) {
+        ButtonPreviewColumn {
+            TextField(
+                label = "Site address",
+                value = "arunika",
+                onValueChange = {},
+                numeric = true,
+                trailing = { Text(".eryzee.cloud") },
+                hint = "Lowercase letters, numbers and hyphens.",
+            )
+        }
+    }
+}
+
+@Preview(name = "WithError", showBackground = true)
+@Composable
+private fun TextFieldWithErrorLight() {
+    RuviiaTheme(darkTheme = false) {
+        ButtonPreviewColumn {
+            TextField(label = "Email", value = "dewi@", onValueChange = {}, error = "Enter a full email address.")
+        }
+    }
+}
+
+@Preview(name = "WithError gelap", showBackground = true, uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun TextFieldWithErrorDark() {
+    RuviiaTheme(darkTheme = true) {
+        ButtonPreviewColumn {
+            TextField(label = "Email", value = "dewi@", onValueChange = {}, error = "Enter a full email address.")
+        }
+    }
+}
+
+@Preview(name = "Disabled", showBackground = true)
+@Composable
+private fun TextFieldDisabledLight() {
+    RuviiaTheme(darkTheme = false) {
+        ButtonPreviewColumn {
+            TextField(label = "Client name", value = "Kedai Lentera", onValueChange = {}, enabled = false)
+        }
+    }
+}
+
+@Preview(name = "Disabled gelap", showBackground = true, uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun TextFieldDisabledDark() {
+    RuviiaTheme(darkTheme = true) {
+        ButtonPreviewColumn {
+            TextField(label = "Client name", value = "Kedai Lentera", onValueChange = {}, enabled = false)
+        }
+    }
+}
+
+// ------------------------------------------------------------ Preview (Sesi 4c — SegmentedControl)
+
+@Composable
+private fun PreviewDeviceIcon(phone: Boolean) {
+    val color = LocalContentColor.current
+    Box(
+        modifier = Modifier
+            .size(Tokens.Interaction.iconSm)
+            .border(
+                width = 1.5.dp,
+                color = color,
+                shape = RoundedCornerShape(if (phone) Tokens.Radius.sm else Tokens.Radius.xs),
+            ),
+    )
+}
+
+@Preview(name = "Default", showBackground = true)
+@Composable
+private fun SegmentedControlDefaultLight() {
+    RuviiaTheme(darkTheme = false) {
+        ButtonPreviewColumn {
+            SegmentedControl(
+                label = "Builder panel",
+                options = listOf(
+                    SegmentOption("themes", "Themes"),
+                    SegmentOption("customize", "Customize"),
+                ),
+                value = "themes",
+                onValueChange = {},
+            )
+        }
+    }
+}
+
+@Preview(name = "Default gelap", showBackground = true, uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun SegmentedControlDefaultDark() {
+    RuviiaTheme(darkTheme = true) {
+        ButtonPreviewColumn {
+            SegmentedControl(
+                label = "Builder panel",
+                options = listOf(
+                    SegmentOption("themes", "Themes"),
+                    SegmentOption("customize", "Customize"),
+                ),
+                value = "themes",
+                onValueChange = {},
+            )
+        }
+    }
+}
+
+@Preview(name = "WithCounts", showBackground = true)
+@Composable
+private fun SegmentedControlWithCountsLight() {
+    RuviiaTheme(darkTheme = false) {
+        ButtonPreviewColumn {
+            SegmentedControl(
+                label = "Filter messages",
+                options = listOf(
+                    SegmentOption("inbox", "Inbox", count = 6),
+                    SegmentOption("new", "New", count = 3),
+                    SegmentOption("archived", "Archived", count = 2),
+                ),
+                value = "inbox",
+                onValueChange = {},
+            )
+        }
+    }
+}
+
+@Preview(name = "WithCounts gelap", showBackground = true, uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun SegmentedControlWithCountsDark() {
+    RuviiaTheme(darkTheme = true) {
+        ButtonPreviewColumn {
+            SegmentedControl(
+                label = "Filter messages",
+                options = listOf(
+                    SegmentOption("inbox", "Inbox", count = 6),
+                    SegmentOption("new", "New", count = 3),
+                    SegmentOption("archived", "Archived", count = 2),
+                ),
+                value = "inbox",
+                onValueChange = {},
+            )
+        }
+    }
+}
+
+@Preview(name = "IconOnly", showBackground = true)
+@Composable
+private fun SegmentedControlIconOnlyLight() {
+    RuviiaTheme(darkTheme = false) {
+        ButtonPreviewColumn {
+            SegmentedControl(
+                label = "Preview device",
+                iconOnly = true,
+                options = listOf(
+                    SegmentOption("desktop", "Desktop", icon = { PreviewDeviceIcon(phone = false) }),
+                    SegmentOption("phone", "Phone", icon = { PreviewDeviceIcon(phone = true) }),
+                ),
+                value = "desktop",
+                onValueChange = {},
+            )
+        }
+    }
+}
+
+@Preview(name = "IconOnly gelap", showBackground = true, uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun SegmentedControlIconOnlyDark() {
+    RuviiaTheme(darkTheme = true) {
+        ButtonPreviewColumn {
+            SegmentedControl(
+                label = "Preview device",
+                iconOnly = true,
+                options = listOf(
+                    SegmentOption("desktop", "Desktop", icon = { PreviewDeviceIcon(phone = false) }),
+                    SegmentOption("phone", "Phone", icon = { PreviewDeviceIcon(phone = true) }),
+                ),
+                value = "desktop",
+                onValueChange = {},
+            )
+        }
+    }
+}
+
+@Preview(name = "Small", showBackground = true)
+@Composable
+private fun SegmentedControlSmallLight() {
+    RuviiaTheme(darkTheme = false) {
+        ButtonPreviewColumn {
+            SegmentedControl(
+                label = "Language",
+                size = ButtonSize.Small,
+                options = listOf(
+                    SegmentOption("en", "EN"),
+                    SegmentOption("id", "ID"),
+                ),
+                value = "en",
+                onValueChange = {},
+            )
+        }
+    }
+}
+
+@Preview(name = "Small gelap", showBackground = true, uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun SegmentedControlSmallDark() {
+    RuviiaTheme(darkTheme = true) {
+        ButtonPreviewColumn {
+            SegmentedControl(
+                label = "Language",
+                size = ButtonSize.Small,
+                options = listOf(
+                    SegmentOption("en", "EN"),
+                    SegmentOption("id", "ID"),
+                ),
+                value = "en",
+                onValueChange = {},
+            )
+        }
+    }
+}
+
+@Preview(name = "Vertical", showBackground = true)
+@Composable
+private fun SegmentedControlVerticalLight() {
+    RuviiaTheme(darkTheme = false) {
+        ButtonPreviewColumn {
+            SegmentedControl(
+                label = "Panel",
+                iconOnly = true,
+                orientation = Orientation.Vertical,
+                options = listOf(
+                    SegmentOption("layers", "Layers", icon = { PreviewDeviceIcon(phone = false) }),
+                    SegmentOption("variables", "Variables", icon = { PreviewDeviceIcon(phone = true) }),
+                ),
+                value = "layers",
+                onValueChange = {},
+            )
+        }
+    }
+}
+
+@Preview(name = "Vertical gelap", showBackground = true, uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun SegmentedControlVerticalDark() {
+    RuviiaTheme(darkTheme = true) {
+        ButtonPreviewColumn {
+            SegmentedControl(
+                label = "Panel",
+                iconOnly = true,
+                orientation = Orientation.Vertical,
+                options = listOf(
+                    SegmentOption("layers", "Layers", icon = { PreviewDeviceIcon(phone = false) }),
+                    SegmentOption("variables", "Variables", icon = { PreviewDeviceIcon(phone = true) }),
+                ),
+                value = "layers",
+                onValueChange = {},
+            )
+        }
+    }
+}
+
+// ------------------------------------------------------------ Preview (Sesi 4d — Select)
+
+@Composable
+private fun SelectPreviewColumn(content: @Composable () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        content()
+    }
+}
+
+@Composable
+private fun SelectPreviewIcon(kind: Int) {
+    val color = currentColors().inkTertiary
+    Canvas(modifier = Modifier.size(Tokens.Interaction.iconSm)) {
+        when (kind) {
+            0 -> drawCircle(color = color, radius = 4f)
+            1 -> drawRect(
+                color = color,
+                topLeft = Offset(2f, 2f),
+                size = Size(10f, 10f),
+            )
+            2 -> drawPath(
+                color = color,
+                path = Path().apply {
+                    moveTo(8f, 1f)
+                    lineTo(15f, 15f)
+                    lineTo(1f, 15f)
+                    close()
+                },
+            )
+            else -> drawCircle(
+                color = color,
+                radius = 6f,
+                style = Stroke(width = 1.5f),
+            )
+        }
+    }
+}
+
+@Preview(name = "Default", showBackground = true)
+@Composable
+private fun SelectDefaultLight() {
+    RuviiaTheme(darkTheme = false) {
+        SelectPreviewColumn {
+            Select(
+                label = "Payment terms",
+                selectedValue = null,
+                placeholder = "Select an option",
+                options = listOf(
+                    SelectOption("due", "Due on receipt"),
+                    SelectOption("7", "Net 7"),
+                    SelectOption("14", "Net 14"),
+                    SelectOption("30", "Net 30"),
+                ),
+                onSelected = {},
+            )
+        }
+    }
+}
+
+@Preview(name = "Default gelap", showBackground = true, uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun SelectDefaultDark() {
+    RuviiaTheme(darkTheme = true) {
+        SelectPreviewColumn {
+            Select(
+                label = "Payment terms",
+                selectedValue = null,
+                placeholder = "Select an option",
+                options = listOf(
+                    SelectOption("due", "Due on receipt"),
+                    SelectOption("7", "Net 7"),
+                    SelectOption("14", "Net 14"),
+                    SelectOption("30", "Net 30"),
+                ),
+                onSelected = {},
+            )
+        }
+    }
+}
+
+@Preview(name = "WithValue", showBackground = true)
+@Composable
+private fun SelectWithValueLight() {
+    RuviiaTheme(darkTheme = false) {
+        SelectPreviewColumn {
+            Select(
+                label = "Payment terms",
+                selectedValue = "14",
+                options = listOf(
+                    SelectOption("due", "Due on receipt"),
+                    SelectOption("7", "Net 7"),
+                    SelectOption("14", "Net 14"),
+                    SelectOption("30", "Net 30"),
+                ),
+                onSelected = {},
+            )
+        }
+    }
+}
+
+@Preview(name = "WithValue gelap", showBackground = true, uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun SelectWithValueDark() {
+    RuviiaTheme(darkTheme = true) {
+        SelectPreviewColumn {
+            Select(
+                label = "Payment terms",
+                selectedValue = "14",
+                options = listOf(
+                    SelectOption("due", "Due on receipt"),
+                    SelectOption("7", "Net 7"),
+                    SelectOption("14", "Net 14"),
+                    SelectOption("30", "Net 30"),
+                ),
+                onSelected = {},
+            )
+        }
+    }
+}
+
+@Preview(name = "Rich", showBackground = true)
+@Composable
+private fun SelectRichLight() {
+    RuviiaTheme(darkTheme = false) {
+        SelectPreviewColumn {
+            Select(
+                label = "Notify me about",
+                selectedValue = "messages",
+                options = listOf(
+                    SelectOption(
+                        "responses",
+                        "Brief responses",
+                        description = "When a client answers a brief",
+                        icon = { SelectPreviewIcon(0) },
+                    ),
+                    SelectOption(
+                        "messages",
+                        "Messages",
+                        description = "New messages from the contact form",
+                        icon = { SelectPreviewIcon(1) },
+                    ),
+                    SelectOption(
+                        "orders",
+                        "Orders",
+                        description = "Purchases in the shop",
+                        icon = { SelectPreviewIcon(2) },
+                    ),
+                    SelectOption(
+                        "digest",
+                        "Daily digest",
+                        description = "One email at 08:00 WIB",
+                        icon = { SelectPreviewIcon(3) },
+                        disabled = true,
+                    ),
+                ),
+                onSelected = {},
+            )
+        }
+    }
+}
+
+@Preview(name = "Rich gelap", showBackground = true, uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun SelectRichDark() {
+    RuviiaTheme(darkTheme = true) {
+        SelectPreviewColumn {
+            Select(
+                label = "Notify me about",
+                selectedValue = "messages",
+                options = listOf(
+                    SelectOption(
+                        "responses",
+                        "Brief responses",
+                        description = "When a client answers a brief",
+                        icon = { SelectPreviewIcon(0) },
+                    ),
+                    SelectOption(
+                        "messages",
+                        "Messages",
+                        description = "New messages from the contact form",
+                        icon = { SelectPreviewIcon(1) },
+                    ),
+                    SelectOption(
+                        "orders",
+                        "Orders",
+                        description = "Purchases in the shop",
+                        icon = { SelectPreviewIcon(2) },
+                    ),
+                    SelectOption(
+                        "digest",
+                        "Daily digest",
+                        description = "One email at 08:00 WIB",
+                        icon = { SelectPreviewIcon(3) },
+                        disabled = true,
+                    ),
+                ),
+                onSelected = {},
+            )
+        }
+    }
+}
+
+@Preview(name = "Grouped", showBackground = true)
+@Composable
+private fun SelectGroupedLight() {
+    RuviiaTheme(darkTheme = false) {
+        SelectPreviewColumn {
+            Select(
+                label = "Currency",
+                selectedValue = "IDR",
+                numeric = true,
+                groups = listOf(
+                    SelectGroup(
+                        "Common",
+                        listOf(SelectOption("IDR", "IDR"), SelectOption("USD", "USD")),
+                    ),
+                    SelectGroup(
+                        "Other",
+                        listOf(
+                            SelectOption("EUR", "EUR"),
+                            SelectOption("SGD", "SGD"),
+                            SelectOption("JPY", "JPY"),
+                        ),
+                    ),
+                ),
+                onSelected = {},
+            )
+        }
+    }
+}
+
+@Preview(name = "Grouped gelap", showBackground = true, uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun SelectGroupedDark() {
+    RuviiaTheme(darkTheme = true) {
+        SelectPreviewColumn {
+            Select(
+                label = "Currency",
+                selectedValue = "IDR",
+                numeric = true,
+                groups = listOf(
+                    SelectGroup(
+                        "Common",
+                        listOf(SelectOption("IDR", "IDR"), SelectOption("USD", "USD")),
+                    ),
+                    SelectGroup(
+                        "Other",
+                        listOf(
+                            SelectOption("EUR", "EUR"),
+                            SelectOption("SGD", "SGD"),
+                            SelectOption("JPY", "JPY"),
+                        ),
+                    ),
+                ),
+                onSelected = {},
+            )
+        }
+    }
+}
+
+@Preview(name = "Invalid", showBackground = true)
+@Composable
+private fun SelectInvalidLight() {
+    RuviiaTheme(darkTheme = false) {
+        SelectPreviewColumn {
+            Select(
+                label = "Payment terms",
+                selectedValue = null,
+                placeholder = "Select an option",
+                error = "Choose payment terms before sending.",
+                options = listOf(
+                    SelectOption("due", "Due on receipt"),
+                    SelectOption("7", "Net 7"),
+                    SelectOption("14", "Net 14"),
+                    SelectOption("30", "Net 30"),
+                ),
+                onSelected = {},
+            )
+        }
+    }
+}
+
+@Preview(name = "Invalid gelap", showBackground = true, uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun SelectInvalidDark() {
+    RuviiaTheme(darkTheme = true) {
+        SelectPreviewColumn {
+            Select(
+                label = "Payment terms",
+                selectedValue = null,
+                placeholder = "Select an option",
+                error = "Choose payment terms before sending.",
+                options = listOf(
+                    SelectOption("due", "Due on receipt"),
+                    SelectOption("7", "Net 7"),
+                    SelectOption("14", "Net 14"),
+                    SelectOption("30", "Net 30"),
+                ),
+                onSelected = {},
+            )
+        }
+    }
+}
+
+@Preview(name = "Disabled", showBackground = true)
+@Composable
+private fun SelectDisabledLight() {
+    RuviiaTheme(darkTheme = false) {
+        SelectPreviewColumn {
+            Select(
+                label = "Payment terms",
+                selectedValue = "30",
+                disabled = true,
+                options = listOf(
+                    SelectOption("due", "Due on receipt"),
+                    SelectOption("7", "Net 7"),
+                    SelectOption("14", "Net 14"),
+                    SelectOption("30", "Net 30"),
+                ),
+                onSelected = {},
+            )
+        }
+    }
+}
+
+@Preview(name = "Disabled gelap", showBackground = true, uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun SelectDisabledDark() {
+    RuviiaTheme(darkTheme = true) {
+        SelectPreviewColumn {
+            Select(
+                label = "Payment terms",
+                selectedValue = "30",
+                disabled = true,
+                options = listOf(
+                    SelectOption("due", "Due on receipt"),
+                    SelectOption("7", "Net 7"),
+                    SelectOption("14", "Net 14"),
+                    SelectOption("30", "Net 30"),
+                ),
+                onSelected = {},
+            )
+        }
     }
 }

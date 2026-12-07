@@ -1,5 +1,7 @@
 package com.eryzee.ruviia.ui
 
+import android.graphics.BlurMaskFilter
+import android.graphics.Paint
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -11,6 +13,8 @@ import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import com.eryzee.ruviia.theme.ShadowLayer
 
 /**
@@ -30,14 +34,31 @@ fun Modifier.dropShadow(layers: List<ShadowLayer>, shape: RoundedCornerShape): M
         val dropLayers = layers.filter { !it.inset }
         if (dropLayers.isEmpty()) return@drawBehind
         val corner = shape.topStart.toPx(size, this)
-        for (layer in dropLayers) {
-            val spread = layer.spread.toPx()
-            drawRoundRect(
-                topLeft = Offset(layer.offsetX.toPx(), layer.offsetY.toPx()),
-                size = Size(size.width + spread * 2f, size.height + spread * 2f),
-                cornerRadius = CornerRadius(corner + spread, corner + spread),
-                color = layer.color,
-            )
+        drawIntoCanvas { canvas ->
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.FILL
+            }
+            for (layer in dropLayers.asReversed()) {
+                val offsetX = layer.offsetX.toPx()
+                val offsetY = layer.offsetY.toPx()
+                val spread = layer.spread.toPx()
+                val left = offsetX - spread
+                val top = offsetY - spread
+                val right = size.width + offsetX + spread
+                val bottom = size.height + offsetY + spread
+                if (right <= left || bottom <= top) continue
+                val radius = if (corner > 0f) (corner + spread).coerceAtLeast(0f) else 0f
+                val blurPx = layer.blur.toPx()
+                paint.color = layer.color.toArgb()
+                paint.maskFilter = if (blurPx > 0f) {
+                    val sigma = blurPx * 0.5f
+                    val blurRadius = ((sigma - 0.5f) / 0.57735f).coerceAtLeast(0.5f)
+                    BlurMaskFilter(blurRadius, BlurMaskFilter.Blur.NORMAL)
+                } else {
+                    null
+                }
+                canvas.nativeCanvas.drawRoundRect(left, top, right, bottom, radius, radius, paint)
+            }
         }
     }
 

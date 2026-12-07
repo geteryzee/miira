@@ -3,7 +3,10 @@ AGENTS.md
 **/AGENTS.md
 CLAUDE.md
 **/CLAUDE.md
+GEMINI.md
+**/GEMINI.md
 .claude/
+.agents/
 prompts/
 START-HERE.md
 
