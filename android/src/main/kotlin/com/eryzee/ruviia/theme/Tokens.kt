@@ -1,11 +1,18 @@
 // AUTO-GENERATED oleh design/generator/generate.mjs dari design/tokens.json.
 // Jangan diedit manual. Jalankan: node design/generator/generate.mjs
 
+
 package com.eryzee.ruviia.theme
 
+import com.eryzee.ruviia.R
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontVariation.weight
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -22,6 +29,11 @@ object Tokens {
             val onSurface = Color(0xFF121119)
             val surfaceVariant = Color(0xFFE8E6F0)
             val onSurfaceVariant = Color(0xFF383546)
+            val fieldRaised = Color(0xFFE8E6F0)
+            val controlFace = Color(0xFFFDFCFF)
+            val controlHover = Color(0xFFF3F1F9)
+            val controlPressed = Color(0xFFE7E4F0)
+            val thumb = Color(0xFFFDFCFF)
             val error = Color(0xFFB42A3A)
             val onError = Color(0xFFFFFFFF)
             val outline = Color(0xFF827D98)
@@ -30,6 +42,10 @@ object Tokens {
             val field = Color(0xFFE8E6F0)
             val lineSubtle = Color(0xFFDEDBE8)
             val lineStrong = Color(0xFF827D98)
+            val inkDisabled = Color(0xFFA9A6B8)
+            val accentHover = Color(0xFF096B5F)
+            val accentPressed = Color(0xFF08655A)
+            val focusRing = Color(0xFF0B7A6C)
             val inkSecondary = Color(0xFF383546)
             val inkTertiary = Color(0xFF57536A)
             val accentText = Color(0xFF0A6F63)
@@ -42,6 +58,9 @@ object Tokens {
             val dangerSoft = Color(0xFFF8DDE2)
             val info = Color(0xFF2B5AA6)
             val infoSoft = Color(0xFFDDE5F7)
+            val scrim = Color(0x611D1B29)
+            val selection = Color(0xFFB9E3DA)
+            val highlight = Color(0xE6FFFFFF)
         }
         object Dark {
             val primary = Color(0xFF52D3BF)
@@ -54,6 +73,11 @@ object Tokens {
             val onSurface = Color(0xFFF8F7FC)
             val surfaceVariant = Color(0xFF292834)
             val onSurfaceVariant = Color(0xFFDAD8E4)
+            val fieldRaised = Color(0xFF33323F)
+            val controlFace = Color(0xFF2C2B38)
+            val controlHover = Color(0xFF353443)
+            val controlPressed = Color(0xFF21202B)
+            val thumb = Color(0xFFF2F1F7)
             val error = Color(0xFFFF8F9C)
             val onError = Color(0xFF2D0710)
             val outline = Color(0xFF7D7991)
@@ -62,6 +86,10 @@ object Tokens {
             val field = Color(0xFF292834)
             val lineSubtle = Color(0xFF34323F)
             val lineStrong = Color(0xFF7D7991)
+            val inkDisabled = Color(0xFF625F72)
+            val accentHover = Color(0xFF6EDCC9)
+            val accentPressed = Color(0xFF3CBBA7)
+            val focusRing = Color(0xFF52D3BF)
             val inkSecondary = Color(0xFFDAD8E4)
             val inkTertiary = Color(0xFFB6B3C6)
             val accentText = Color(0xFF52D3BF)
@@ -74,31 +102,71 @@ object Tokens {
             val dangerSoft = Color(0xFF3D1820)
             val info = Color(0xFF8FB6FF)
             val infoSoft = Color(0xFF18284A)
+            val scrim = Color(0x99000000)
+            val selection = Color(0xFF25574F)
+            val highlight = Color(0x0FFFFFFF)
         }
     }
 
+    object FontFamilies {
+        val display = FontFamily(
+            Font(R.font.funnel_display, FontWeight.W600, variationSettings = FontVariation.Settings(weight(600))),
+            Font(R.font.funnel_display, FontWeight.W700, variationSettings = FontVariation.Settings(weight(700)))
+        )
+        val text = FontFamily(
+            Font(R.font.schibsted_grotesk, FontWeight.W400, variationSettings = FontVariation.Settings(weight(400))),
+            Font(R.font.schibsted_grotesk, FontWeight.W500, variationSettings = FontVariation.Settings(weight(500))),
+            Font(R.font.schibsted_grotesk, FontWeight.W600, variationSettings = FontVariation.Settings(weight(600))),
+            Font(R.font.schibsted_grotesk, FontWeight.W700, variationSettings = FontVariation.Settings(weight(700)))
+        )
+        val number = FontFamily(
+            Font(R.font.lato_regular, FontWeight.W400),
+            Font(R.font.lato_bold, FontWeight.W700)
+        )
+    }
+
     object Typography {
-        val display = TextStyle(fontSize = 40.sp, lineHeight = 44.sp, fontWeight = FontWeight.W700)
-        val headline = TextStyle(fontSize = 28.sp, lineHeight = 36.sp, fontWeight = FontWeight.W700)
-        val title = TextStyle(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.W600)
-        val body = TextStyle(fontSize = 16.sp, lineHeight = 24.sp, fontWeight = FontWeight.W400)
-        val label = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.W500)
+        val display = TextStyle(fontSize = 40.sp, lineHeight = 44.sp, fontWeight = FontWeight.W700, fontFamily = FontFamilies.display, letterSpacing = -0.025f.em)
+        val figure = TextStyle(fontSize = 26.sp, lineHeight = 30.sp, fontWeight = FontWeight.W700, fontFamily = FontFamilies.display, letterSpacing = -0.03f.em)
+        val headline = TextStyle(fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.W600, fontFamily = FontFamilies.text, letterSpacing = -0.015f.em)
+        val title = TextStyle(fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.W600, fontFamily = FontFamilies.text, letterSpacing = -0.005f.em)
+        val body = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.W400, fontFamily = FontFamilies.text, letterSpacing = 0.0f.em)
+        val bodyStrong = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.W600, fontFamily = FontFamilies.text, letterSpacing = 0.0f.em)
+        val label = TextStyle(fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.W500, fontFamily = FontFamilies.text, letterSpacing = 0.0f.em)
+        val caption = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.W500, fontFamily = FontFamilies.text, letterSpacing = 0.005f.em)
+        val overline = TextStyle(fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.W600, fontFamily = FontFamilies.text, letterSpacing = 0.08f.em)
+        val number = TextStyle(fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.W400, fontFamily = FontFamilies.number, letterSpacing = 0.0f.em)
+        val numberFigure = TextStyle(fontSize = 26.sp, lineHeight = 30.sp, fontWeight = FontWeight.W700, fontFamily = FontFamilies.number, letterSpacing = -0.01f.em)
+        val numberTitle = TextStyle(fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.W700, fontFamily = FontFamilies.number, letterSpacing = 0.0f.em)
+        val numberBody = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.W400, fontFamily = FontFamilies.number, letterSpacing = 0.0f.em)
+        val numberBodyStrong = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.W700, fontFamily = FontFamilies.number, letterSpacing = 0.0f.em)
+        val numberCaption = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.W400, fontFamily = FontFamilies.number, letterSpacing = 0.005f.em)
     }
 
     object Spacing {
+        val zero = 0.dp
+        val half = 2.dp
         val xs = 4.dp
+        val iconGap = 6.dp
         val sm = 8.dp
         val md = 12.dp
-        val lg = 12.dp
+        val lg = 16.dp
+        val card = 20.dp
         val xl = 24.dp
         val xxl = 32.dp
+        val xxxl = 48.dp
+        val xxxxl = 64.dp
     }
 
     object Radius {
-        val sm = 4.dp
+        val zero = 0.dp
+        val xs = 3.dp
+        val sm = 5.dp
         val md = 8.dp
-        val lg = 16.dp
+        val lg = 12.dp
+        val xl = 16.dp
         val full = 999.dp
+        val pill = 999.dp
     }
 
     object Elevation {
@@ -106,5 +174,48 @@ object Tokens {
         val level1 = 1.dp
         val level2 = 3.dp
         val level3 = 6.dp
+    }
+
+    object Shadow {
+        val well = 0.dp
+        val control = 1.dp
+        val controlHover = 2.dp
+        val controlPressed = 0.dp
+        val accent = 1.dp
+        val accentPressed = 0.dp
+        val thumb = 1.dp
+        val raised = 1.dp
+        val overlay = 8.dp
+        val dialog = 24.dp
+    }
+
+    object Interaction {
+        val controlSm = 28.dp
+        val controlMd = 36.dp
+        val controlLg = 44.dp
+        val touchTargetWeb = 44.dp
+        val touchTargetAndroid = 48.dp
+        val targetMin = 24.dp
+        val iconSm = 16.dp
+        val iconMd = 20.dp
+        val iconLg = 22.dp
+        val strokeHairline = 1.dp
+        val strokeStrong = 1.5.dp
+        val focusWidth = 2.dp
+        val focusOffset = 2.dp
+    }
+
+    data class EasingCurve(val x1: Float, val y1: Float, val x2: Float, val y2: Float)
+
+    object Motion {
+        const val fastMillis = 120
+        const val baseMillis = 200
+        const val slowMillis = 320
+        const val stretchMillis = 90
+        val standard = EasingCurve(0.2f, 0f, 0f, 1f)
+        val press = EasingCurve(0.3f, 0f, 0.6f, 1f)
+        val sheet = EasingCurve(0.32f, 0.72f, 0f, 1f)
+        val travel = 6.dp
+        val rise = 8.dp
     }
 }

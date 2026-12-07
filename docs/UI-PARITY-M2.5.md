@@ -1,6 +1,6 @@
-# Pemetaan paritas UI M2.5a
+# Pemetaan dan status paritas UI M2.5
 
-Status: **audit referensi selesai; belum ada implementasi komponen**  
+Status: **M2.5a pemetaan dan M2.5b token/aset selesai; komponen UI belum dimigrasikan**
 Tanggal: 2026-12-07
 
 Audit membandingkan UI Android ruviia pada branch `feat/m2.5-android-ui` dengan komponen dan stories di repo lokal `sphyx-studio-ui`. Repo referensi hanya dibaca, tidak diubah. Tujuannya memetakan bentuk, state, perilaku, dan gap untuk tahap M2.5b–M2.5f.
@@ -19,7 +19,50 @@ Audit membandingkan UI Android ruviia pada branch `feat/m2.5-android-ui` dengan 
 | Dialog | Dialog referensi memakai scrim, surface raised, radius besar, fade + rise; fokus masuk, tertahan di dialog, Esc membatalkan, lalu fokus kembali ke pemicu. Konfirmasi destruktif memprioritaskan aksi aman/batal. | `AlertDialog` dipakai untuk hapus transaksi, edit transaksi, dan edit/tambah akun. | Konfirmasi hapus tetap dialog dan berlabel destructive. Form panjang lebih cocok dievaluasi sebagai modal sheet; jangan menyamakan semua dialog dengan form sheet. |
 | Bottom sheet | `Sheet` modal punya scrim, handle, close lewat scrim/Esc/geser, scroll yang tidak berebut dengan swipe sheet, serta opsi medium/full detent. `DockedSheet` tanpa scrim menjaga konten di belakang tetap terlihat, punya peek/half/full, bisa dinaikkan saat field fokus, dan mengoordinasikan scroll dengan drag. | Tidak ditemukan bottom sheet; form akun/transaksi memakai dialog dan `More` belum ada. | Kedua pola masuk cakupan, dipilih per alur. Modal sheet cocok untuk `More` dan form yang mengambil fokus penuh; docked hanya jika konteks di belakang memang perlu tetap tampak/terjangkau. Interaksi drag harus tetap memenuhi target sentuh Android. |
 | Toast dan feedback | Toast punya tone neutral/success/warning/danger, judul/detail, tampil sekurangnya 6 detik, tidak mengambil fokus, dapat ditutup/di-swipe, dan boleh punya satu aksi seperti Undo. Error penting diumumkan segera; pesan biasa diumumkan dengan sopan. | Tidak ada host Toast/Snackbar di Android. `submit` pada `RuviiaApp` memperbarui snapshot dan menjalankan callback sukses tanpa pesan; kegagalan disimpan sebagai `error` dan ditampilkan inline di atas layar. | Buat satu host in-app dan kirim feedback setelah mutasi lokal berhasil/gagal. Sukses tidak boleh diumumkan sebelum operasi lokal selesai. Sediakan Undo jika aksi memang reversible. Bukan push notification OS dan tidak menambah jaringan. |
-| Token, tipografi, motion | Referensi punya role untuk control face/hover/pressed, line, focus, banyak shadow, font families, typographic scale, kontrol, target sentuh, dan easing/duration. Font teks, display, dan angka memiliki keluarga berbeda. | [`tokens.json`](../design/tokens.json) mencakup warna, skala tipografi dasar, spacing, radius, elevation. `Tokens.kt` menghasilkan warna, teks, spacing, radius, elevation; komponen tetap memakai default Material 3. | Tahap 5b perlu memetakan state/shadow/focus/motion/font roles ke generator. Skala sekarang berbeda (mis. body 16sp ruviia vs body 14px referensi); radius `lg` ruviia 16dp vs 12px referensi. Font Android masih default. |
+| Token, tipografi, motion | Referensi punya role untuk control face/hover/pressed, line, focus, banyak shadow, font families, typographic scale, kontrol, target sentuh, dan easing/duration. Font teks, display, dan angka memiliki keluarga berbeda. | [`tokens.json`](../design/tokens.json) dan generator kini mencakup state kontrol, shadow, motion, ukuran interaksi, typography, dan font families. | Token dibedakan per peran; CSS mempertahankan shadow berlapis. Android memakai elevasi dp bernama karena Compose tidak merepresentasikan shadow CSS berlapis/inset secara identik. |
+
+## M2.5b — token dan aset
+
+Status: **selesai**. Sumber token tetap [`design/tokens.json`](../design/tokens.json);
+[`generate.mjs`](../design/generator/generate.mjs) menghasilkan token Android dan web.
+
+- Ditambahkan token state kontrol, fokus, scrim, shadow, ukuran kontrol, target sentuh,
+  motion, tipografi, spacing, dan radius.
+- Android memakai Funnel Display dan Schibsted Grotesk variable TTF, serta Lato Regular
+  dan Bold TTF. Total aset font mentah **1.542.616 byte**.
+- Web memakai subset WOFF2 Latin dan Latin-Ext untuk ketiga keluarga; total
+  **152.704 byte**. Font dipaketkan lokal melalui CSS, bukan CDN.
+- Ketiga keluarga berlisensi SIL OFL 1.1. Lisensi ikut dibundel di Android
+  (`src/main/assets/fonts/`) dan web (`/licenses/`). Fontsource 5.3.0 adalah sumber
+  subset web; TTF Android berasal dari repositori Google Fonts.
+- IBM Plex Mono tidak dibundel karena perannya di referensi hanya kode, yang tidak
+  dipakai UI ruviia. Lisensi Iconoir MIT sudah diverifikasi, tetapi tidak ada ikon atau
+  dependency ikon yang ditambahkan pada tahap ini.
+- Tidak ada dependency runtime atau tujuan jaringan baru.
+
+Kontras WCAG 2.x untuk pasangan token kontrol yang digunakan (teks normal ≥4,5:1;
+ring fokus ≥3:1):
+
+| Pasangan teks / latar | Mode | Rasio | Hasil |
+|---|---|---:|---|
+| Teks utama / control face | Terang | 18,34:1 | Lulus |
+| Teks utama / control hover | Terang | 16,75:1 | Lulus |
+| Teks utama / control pressed | Terang | 14,96:1 | Lulus |
+| Teks tombol / accent | Terang | 5,23:1 | Lulus |
+| Teks tombol / accent hover | Terang | 6,40:1 | Lulus |
+| Teks tombol / accent pressed | Terang | 6,95:1 | Lulus |
+| Ring fokus / surface | Terang | 5,07:1 | Lulus |
+| Teks utama / control face | Gelap | 13,05:1 | Lulus |
+| Teks utama / control hover | Gelap | 11,43:1 | Lulus |
+| Teks utama / control pressed | Gelap | 15,08:1 | Lulus |
+| Teks tombol / accent | Gelap | 10,20:1 | Lulus |
+| Teks tombol / accent hover | Gelap | 11,38:1 | Lulus |
+| Teks tombol / accent pressed | Gelap | 7,91:1 | Lulus |
+| Ring fokus / surface | Gelap | 9,27:1 | Lulus |
+
+Target sentuh web tetap 44px sesuai referensi; Android ditetapkan **48dp** sesuai
+persyaratan aksesibilitas ruviia. Nilai kontrol 28/36/44, radius, dan typography
+menyimpan metrik referensi; konversi lintas platform tetap perlu diuji di perangkat.
 
 ## Matriks state dan interaksi referensi
 
@@ -74,7 +117,7 @@ Baseline Android yang dibandingkan:
 
 ## Keputusan untuk tahap berikut
 
-1. **5b:** verifikasi dan petakan token serta sumber/lisensi font/ikon. Tidak menyalin aset sebelum lisensinya jelas.
+1. **5b selesai:** token, generator, font lokal, lisensi, dan kontras dicatat di atas.
 2. **5c:** tetapkan kontrol pilihan tunggal untuk daftar kategori dinamis; pertahankan segmented control untuk kelompok pilihan pendek.
 3. **5d–5e:** petakan alur yang memakai modal vs docked sheet, lalu migrasikan layar dan hubungkan feedback tanpa mengubah logika/data.
 4. **5f:** bandingkan screenshot dan uji state, semantik, target sentuh, font besar, serta batas input→simpan.

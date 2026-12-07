@@ -13,7 +13,7 @@
 | M0 Bootstrap | Selesai | Build/test lokal dan CI core, Android, Web, serta server berhasil |
 | M1 Core | Selesai | Parser, perhitungan, event/HLC, JSONL, merge deterministik; test JVM/JS lulus |
 | M2 Android offline | Selesai | Pemilik memverifikasi M2 selesai |
-| M2.5 Penyempurnaan UI Android | Berjalan | Tahap 5a pemetaan referensi selesai; tahap token, komponen, migrasi layar, dan verifikasi masih harus dipenuhi sebelum M3 |
+| M2.5 Penyempurnaan UI Android | Berjalan | Tahap 5a pemetaan serta 5b token/aset selesai; komponen, migrasi layar, dan verifikasi masih harus dipenuhi sebelum M3 |
 | M3 Rilis pribadi | Belum mulai | |
 | Pakai sendiri ≥ 2 minggu | Belum mulai | |
 | M4–M12 | Belum mulai | |
@@ -48,6 +48,7 @@
 
 - 2026-12-07: Cakupan M2.5 diperluas sebagai gate sebelum M3. Acuan shell `CmsShell`; ponsel memakai Beranda, Pemasukan, Riwayat, Dompet + `More`; kedua pola bottom sheet dan toast in-app untuk mutasi data lokal masuk sub-roadmap. M2.5 dibuka kembali; belum ada perubahan kode.
 - 2026-12-07: M2.5a selesai sebagai audit baca-saja. Matriks acuan Sphyx Studio → Android dan gap komponen dicatat di `docs/UI-PARITY-M2.5.md`; belum ada implementasi UI.
+- 2026-12-07: M2.5b token/aset selesai. Generator menghasilkan token warna/state, shadow, motion, ukuran interaksi, tipografi, dan font families untuk Android/web. Tiga keluarga font lokal berlisensi OFL dibundel; generator sinkron dan kontras kontrol/fokus AA lulus.
 - 2026-12-07: M2.5 selesai. Palet, permukaan, radius, hierarki komponen, dan navigasi Android diselaraskan dengan Eryzee Studio; logika/data tidak berubah. Tes Android dan build/typecheck web lulus.
 - 2026-12-07: Pemilik memverifikasi M2 selesai. Ditambahkan M2.5 untuk penyempurnaan UI Android sebelum M3.
 - 2026-12-06: Audit M0 dijalankan. Core test, Android assembleDebug, Web build/typecheck, Go test/build/vet, dan sinkron design token berhasil; CI GitHub belum dijalankan.

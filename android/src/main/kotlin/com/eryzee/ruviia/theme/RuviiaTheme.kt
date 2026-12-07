@@ -29,7 +29,7 @@ private val LightColors = lightColorScheme(
     surfaceContainerLowest = Tokens.Colors.Light.raised,
     surfaceContainerLow = Tokens.Colors.Light.background,
     surfaceContainer = Tokens.Colors.Light.field,
-    surfaceContainerHigh = Tokens.Colors.Light.field,
+    surfaceContainerHigh = Tokens.Colors.Light.fieldRaised,
     surfaceContainerHighest = Tokens.Colors.Light.canvas,
 )
 
@@ -53,7 +53,7 @@ private val DarkColors = darkColorScheme(
     surfaceContainerLowest = Tokens.Colors.Dark.raised,
     surfaceContainerLow = Tokens.Colors.Dark.background,
     surfaceContainer = Tokens.Colors.Dark.field,
-    surfaceContainerHigh = Tokens.Colors.Dark.raised,
+    surfaceContainerHigh = Tokens.Colors.Dark.fieldRaised,
     surfaceContainerHighest = Tokens.Colors.Dark.canvas,
 )
 
@@ -62,6 +62,7 @@ private val RuviiaTypography = Typography(
     headlineMedium = Tokens.Typography.headline,
     titleMedium = Tokens.Typography.title,
     bodyMedium = Tokens.Typography.body,
+    bodySmall = Tokens.Typography.caption,
     labelLarge = Tokens.Typography.label,
 )
 

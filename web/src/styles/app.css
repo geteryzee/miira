@@ -11,7 +11,7 @@ body {
 }
 
 body {
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+  font-family: var(--font-family-text);
   background: var(--color-background);
   color: var(--color-on-background);
 }
@@ -27,9 +27,11 @@ body {
 
 .home h1 {
   margin: 0;
+  font-family: var(--font-family-display);
   font-size: var(--font-display-size);
   line-height: var(--font-display-line-height);
   font-weight: var(--font-display-weight);
+  letter-spacing: var(--font-display-tracking);
 }
 
 .home p {
