@@ -2,7 +2,7 @@
 
 > Diperbarui oleh Eryzee (atau disusun coordinator lalu ditempel ulang) setiap kali status berubah. File ini disimpan di repo dan di knowledge Project coordinator.
 
-**Terakhir diperbarui:** 2026-12-07
+**Terakhir diperbarui:** 2026-12-08
 
 ## Milestone saat ini
 
@@ -13,7 +13,7 @@
 | M0 Bootstrap | Selesai | Build/test lokal dan CI core, Android, Web, serta server berhasil |
 | M1 Core | Selesai | Parser, perhitungan, event/HLC, JSONL, merge deterministik; test JVM/JS lulus |
 | M2 Android offline | Selesai | Pemilik memverifikasi M2 selesai |
-| M2.5 Penyempurnaan UI Android | Berjalan | Tahap 5a pemetaan serta 5b token/aset selesai; komponen, migrasi layar, dan verifikasi masih harus dipenuhi sebelum M3 |
+| M2.5 Penyempurnaan UI Android | Berjalan | Tahap 5a pemetaan, 5b token/aset, dan 5c komponen inti selesai; sisa M2.5d (shell/navigasi/sheet), M2.5e (migrasi & relayout layar + toast), dan M2.5f (verifikasi gate M3) |
 | M3 Rilis pribadi | Belum mulai | |
 | Pakai sendiri ≥ 2 minggu | Belum mulai | |
 | M4–M12 | Belum mulai | |
@@ -46,6 +46,7 @@
 
 ## Log perubahan status
 
+- 2026-12-08: M2.5c komponen inti selesai (`Button`, `Input`/`TextField`, `SegmentedControl`, `Select`, `Checkbox`, `Switch`, `Dialog`/`ConfirmDialog`, 90 `@Preview`, shadow per lapis, verifikasi A515F 5a–5c). Sisa M2.5d/e/f dan catatan polesan komponen/layar tercatat di `docs/UI-PARITY-M2.5.md`.
 - 2026-12-07: Cakupan M2.5 diperluas sebagai gate sebelum M3. Acuan shell `CmsShell`; ponsel memakai Beranda, Pemasukan, Riwayat, Dompet + `More`; kedua pola bottom sheet dan toast in-app untuk mutasi data lokal masuk sub-roadmap. M2.5 dibuka kembali; belum ada perubahan kode.
 - 2026-12-07: M2.5a selesai sebagai audit baca-saja. Matriks acuan Sphyx Studio → Android dan gap komponen dicatat di `docs/UI-PARITY-M2.5.md`; belum ada implementasi UI.
 - 2026-12-07: M2.5b token/aset selesai. Generator menghasilkan token warna/state, shadow, motion, ukuran interaksi, tipografi, dan font families untuk Android/web. Tiga keluarga font lokal berlisensi OFL dibundel; generator sinkron dan kontras kontrol/fokus AA lulus.

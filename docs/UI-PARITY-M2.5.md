@@ -1,7 +1,7 @@
 # Pemetaan dan status paritas UI M2.5
 
-Status: **M2.5a pemetaan dan M2.5b token/aset selesai; komponen UI belum dimigrasikan**
-Tanggal: 2026-12-07
+Status: **M2.5a pemetaan, M2.5b token/aset, dan M2.5c komponen inti selesai; M2.5d–f belum**
+Tanggal: 2026-12-08
 
 Audit membandingkan UI Android ruviia pada branch `feat/m2.5-android-ui` dengan komponen dan stories di repo lokal `sphyx-studio-ui`. Repo referensi hanya dibaca, tidak diubah. Tujuannya memetakan bentuk, state, perilaku, dan gap untuk tahap M2.5b–M2.5f.
 
@@ -13,13 +13,13 @@ Audit membandingkan UI Android ruviia pada branch `feat/m2.5-android-ui` dengan 
 | Navigasi ponsel | `BottomNav` menampilkan empat tujuan dan `More`. Tile aktif berwarna Laurel meluncur di antara item; bar mendukung swipe untuk memilih. `More` membuka sidebar dalam `Sheet` resizable. | Enam tujuan ditampilkan langsung lewat `NavigationBar` dan `NavigationBarItem` Material 3; tidak ada indikator geser atau `More`. | Empat tujuan utama yang dipilih: Beranda, Pemasukan, Riwayat, Dompet. Bensin dan Pengaturan berada di `More`. Target sentuh Android tetap ≥48dp, meskipun referensi memakai 44px. |
 | Tombol | `Button` memiliki varian primary, secondary, ghost, danger; ukuran sm/md/lg; bentuk default/pill; state disabled; hover dan pressed mengubah warna/shadow. Pressed bergerak 1px. Ikon dapat berada di awal/akhir. | Banyak pemakaian `Button`, `OutlinedButton`, dan `TextButton` Material 3 langsung; belum ada komponen varian reusable yang mengikuti state referensi. | Definisikan satu API Compose dengan varian, ukuran, bentuk, ikon, dan state yang setara. Pemetaan tombol tindakan vs pilihan harus mempertahankan makna dan jumlah tap saat ini. |
 | Input dan validasi | `Input` memiliki ukuran/bentuk, ikon/slot, numeric font, disabled, invalid, hover, dan ring fokus di tepi. `TextField` menghubungkan label, hint atau error; error menandai input invalid dan menggantikan hint. | `OutlinedTextField` Material 3 dipakai untuk input cepat, nominal, catatan, akun, kategori, dan pengaturan. Beberapa form menampilkan pesan error terpisah; `parseError` di beranda dan error form memiliki pola lokal berbeda. | Buat field bersama yang tetap menerima aturan validasi serta transformasi nominal yang sudah ada. Tampilkan hint/error secara konsisten dan tandai state invalid secara semantik; jangan ubah parser atau aturan bisnis. |
-| Pilihan pendek dan pill | `SegmentedControl` adalah pilihan tunggal dengan tray pill dan indikator terangkat yang meluncur/meregang tanpa bounce; dapat dipilih dengan tap atau swipe. `Chip` hanya konten/tag, bukan kontrol. `FilterChips` memilih beberapa filter sekaligus. | Kebijakan carry dan pilihan akun/kategori cepat dibuat sebagai deretan `Button`/`OutlinedButton`; pilihan jenis akun juga berupa tombol. | Kebijakan carry (3 opsi) cocok langsung menjadi segmented control. Jenis akun (4 opsi) juga pilihan tunggal pendek. Kategori cepat bersifat tunggal tetapi jumlahnya dinamis/banyak; jangan memakainya sebagai `FilterChips` multi-select atau `Chip` non-interaktif. Bentuk kontrol tunggal yang tepat perlu diputuskan pada tahap desain komponen. |
+| Pilihan pendek dan pill | `SegmentedControl` adalah pilihan tunggal dengan tray pill dan indikator terangkat yang meluncur/meregang tanpa bounce; dapat dipilih dengan tap atau swipe/drag untuk seluruh pengguna termasuk tray kategori cepat horizontal. `Chip` hanya konten/tag, bukan kontrol. `FilterChips` memilih beberapa filter sekaligus. | Kebijakan carry dan pilihan akun/kategori cepat dibuat sebagai deretan `Button`/`OutlinedButton`; pilihan jenis akun juga berupa tombol. | Kebijakan carry (3 opsi) cocok langsung menjadi segmented control. Jenis akun (4 opsi) juga pilihan tunggal pendek. Kategori cepat bersifat tunggal dan kini memakai `SegmentedControl` dengan scroll horizontal bila melebihi lebar layar. |
 | Select dan menu | `Select` tampil seperti field, membuka popup selebar field, menandai pilihan dengan check, mendukung grup/deskripsi/disabled, keyboard up/down, Home/End, type-ahead, Enter dan Esc. `Menu` punya highlight, item berbahaya, pilihan radio/checkbox dan submenu. | `AccountDropdown` memakai `OutlinedButton` dan `DropdownMenu` Material 3; dipakai untuk akun pemasukan serta sumber/tujuan transfer. | Ganti tampilan field/menu dengan komponen token custom dan pertahankan akses keyboard/fokus. Pilihan akun saat ini satu nilai, sehingga memakai Select, bukan menu checkbox. |
 | Checkbox, switch, radio | Checkbox punya unchecked/checked/indeterminate; switch menerapkan on/off langsung dengan thumb memanjang saat bergerak; radio untuk satu pilihan dalam grup. Label/hit area dan state disabled menjadi bagian kontrak. | Checkbox Material 3 hanya tampak pada pengaturan kategori harian. Tidak ditemukan pemakaian switch atau radio di layar M2. | Terapkan checkbox custom pada kategori harian. Jangan menambah switch/radio sebagai fitur baru; komponen bersama dapat dibuat hanya bila dibutuhkan layar yang sudah ada. |
 | Dialog | Dialog referensi memakai scrim, surface raised, radius besar, fade + rise; fokus masuk, tertahan di dialog, Esc membatalkan, lalu fokus kembali ke pemicu. Konfirmasi destruktif memprioritaskan aksi aman/batal. | `AlertDialog` dipakai untuk hapus transaksi, edit transaksi, dan edit/tambah akun. | Konfirmasi hapus tetap dialog dan berlabel destructive. Form panjang lebih cocok dievaluasi sebagai modal sheet; jangan menyamakan semua dialog dengan form sheet. |
 | Bottom sheet | `Sheet` modal punya scrim, handle, close lewat scrim/Esc/geser, scroll yang tidak berebut dengan swipe sheet, serta opsi medium/full detent. `DockedSheet` tanpa scrim menjaga konten di belakang tetap terlihat, punya peek/half/full, bisa dinaikkan saat field fokus, dan mengoordinasikan scroll dengan drag. | Tidak ditemukan bottom sheet; form akun/transaksi memakai dialog dan `More` belum ada. | Kedua pola masuk cakupan, dipilih per alur. Modal sheet cocok untuk `More` dan form yang mengambil fokus penuh; docked hanya jika konteks di belakang memang perlu tetap tampak/terjangkau. Interaksi drag harus tetap memenuhi target sentuh Android. |
 | Toast dan feedback | Toast punya tone neutral/success/warning/danger, judul/detail, tampil sekurangnya 6 detik, tidak mengambil fokus, dapat ditutup/di-swipe, dan boleh punya satu aksi seperti Undo. Error penting diumumkan segera; pesan biasa diumumkan dengan sopan. | Tidak ada host Toast/Snackbar di Android. `submit` pada `RuviiaApp` memperbarui snapshot dan menjalankan callback sukses tanpa pesan; kegagalan disimpan sebagai `error` dan ditampilkan inline di atas layar. | Buat satu host in-app dan kirim feedback setelah mutasi lokal berhasil/gagal. Sukses tidak boleh diumumkan sebelum operasi lokal selesai. Sediakan Undo jika aksi memang reversible. Bukan push notification OS dan tidak menambah jaringan. |
-| Token, tipografi, motion | Referensi punya role untuk control face/hover/pressed, line, focus, banyak shadow, font families, typographic scale, kontrol, target sentuh, dan easing/duration. Font teks, display, dan angka memiliki keluarga berbeda. | [`tokens.json`](../design/tokens.json) dan generator kini mencakup state kontrol, shadow, motion, ukuran interaksi, typography, dan font families. | Token dibedakan per peran; CSS mempertahankan shadow berlapis. Android memakai elevasi dp bernama karena Compose tidak merepresentasikan shadow CSS berlapis/inset secara identik. |
+| Token, tipografi, motion | Referensi punya role untuk control face/hover/pressed, line, focus, banyak shadow, font families, typographic scale, kontrol, target sentuh, dan easing/duration. Font teks, display, dan angka memiliki keluarga berbeda. | [`tokens.json`](../design/tokens.json) dan generator kini mencakup state kontrol, shadow, motion, ukuran interaksi, typography, dan font families. | Token dibedakan per peran; CSS mempertahankan shadow berlapis. Android memakai rendering shadow per lapis di `RuviiaShadow.kt` (`dropShadow` dengan `BlurMaskFilter`, `spread`, `offset`, dan urutan lapis CSS; `insetShadow` terpisah, dengan polesan `insetShadow` ber-blur/sudut membulat dan urutan modifier dicatat untuk dituntaskan sebelum gate M2.5f). |
 
 ## M2.5b — token dan aset
 
@@ -63,6 +63,25 @@ ring fokus ≥3:1):
 Target sentuh web tetap 44px sesuai referensi; Android ditetapkan **48dp** sesuai
 persyaratan aksesibilitas ruviia. Nilai kontrol 28/36/44, radius, dan typography
 menyimpan metrik referensi; konversi lintas platform tetap perlu diuji di perangkat.
+
+## M2.5c — komponen inti
+
+Seluruh komponen inti M2.5c telah di-port 1:1 ke [`RuviiaComponents.kt`](../android/src/main/kotlin/com/eryzee/ruviia/ui/RuviiaComponents.kt) dengan **90 `@Preview`** (terang dan gelap) serta shadow per lapis di [`RuviiaShadow.kt`](../android/src/main/kotlin/com/eryzee/ruviia/ui/RuviiaShadow.kt), dan diverifikasi di perangkat SM-A515F (Sesi 5a–5c).
+
+| Komponen | Cakupan M2.5c | `@Preview` | Status paritas & catatan |
+|---|---|---|---|
+| `Button` | Varian, ukuran, `:disabled`, `fullWidth`, focus ring | 16 | Terpasang; urutan `.insetShadow` sebelum `.background` perlu dibalik agar kedalaman tampak |
+| `Input` / `TextField` | Single/multiline, placeholder, `:disabled`, error/focus ring | 22 | Terpasang; sama seperti `Button` pada urutan `.insetShadow` |
+| `SegmentedControl` | Tray pill, tap + swipe/drag, scroll horizontal | 10 | Terpasang; tray `fullWidth = false` kolaps lebar 0, butuh volume/stretch `90ms` & feel scrub lebih mulus |
+| `Select` | Menu popup `menuSideOffset` 6dp, focus ring, Iconoir `Chevron`/`CheckIcon` | 12 | Terpasang; perlu kedalaman `insetShadow` di trigger & menu |
+| `Checkbox` / `TriStateCheckbox` | Target 48dp, box 18dp, `indeterminate`, `:disabled`, focus ring | 12 | Terpasang & terverifikasi di A515F (Atur) |
+| `Switch` | Track 36×20dp, target 48dp, stretch thumb `200ms` + delay `90ms` | 8 | Terpasang; belum ada call site di layar aplikasi saat ini |
+| `Dialog` / `DialogContent` / `ConfirmDialog` | `PlatformDialog` (`usePlatformDefaultWidth = false`, dim 0), head/body/foot hairline, fokus Cancel | 10 | Terpasang & terverifikasi (Issue #1 selesai); tombol aksi dialog & `fieldRaised` dirapikan saat relayout |
+
+### Catatan polesan & temuan Sesi 5c (untuk eksekusi sebelum M2.5f)
+
+- **Polesan komponen**: balik urutan modifier `.insetShadow(...)` sesudah `.background(...)`, tambah blur/sudut pada `insetShadow`, perbaiki `SegmentedControl` `fullWidth = false` agar tray `sunken` tidak kolaps (sibling `Box` kosong), serta selaraskan stretch `left`/`right` (`90ms`) dan feel scrub pill.
+- **Relayout layar (M2.5d/e)**: ganti `NavigationBar` ke `BottomNav`, rapikan tombol `Ubah`/`Hapus` Riwayat, rapikan aksi Dompet (`Jadikan default`/`Ubah`/`Hapus`), susun daftar `Kategori dan kata kunci` Atur mengikuti `organisms/InboxList`, tambahkan `Island`/`GroupedList`/`StatTile`/`EmptyState`, hindari label ganda `AccountDropdown`, dan pakai `fieldRaised` pada input dialog.
 
 ## Matriks state dan interaksi referensi
 
@@ -118,6 +137,6 @@ Baseline Android yang dibandingkan:
 ## Keputusan untuk tahap berikut
 
 1. **5b selesai:** token, generator, font lokal, lisensi, dan kontras dicatat di atas.
-2. **5c:** tetapkan kontrol pilihan tunggal untuk daftar kategori dinamis; pertahankan segmented control untuk kelompok pilihan pendek.
+2. **5c selesai:** komponen inti di-port ke `RuviiaComponents.kt` + shadow per lapis di `RuviiaShadow.kt`; polesan `insetShadow` & `SegmentedControl` dituntaskan sebelum gate M2.5f.
 3. **5d–5e:** petakan alur yang memakai modal vs docked sheet, lalu migrasikan layar dan hubungkan feedback tanpa mengubah logika/data.
 4. **5f:** bandingkan screenshot dan uji state, semantik, target sentuh, font besar, serta batas input→simpan.
