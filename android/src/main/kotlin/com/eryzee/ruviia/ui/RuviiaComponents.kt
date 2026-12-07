@@ -1,10 +1,15 @@
 package com.eryzee.ruviia.ui
 
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -16,8 +21,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -36,10 +43,14 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,7 +68,9 @@ import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
@@ -70,6 +83,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
@@ -79,11 +93,14 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
+import android.provider.Settings
 import com.eryzee.ruviia.R
 import com.eryzee.ruviia.theme.ShadowLayer
 import com.eryzee.ruviia.theme.Tokens
 import com.eryzee.ruviia.theme.currentColors
 import com.eryzee.ruviia.theme.currentShadows
+import kotlin.math.min
+import kotlinx.coroutines.launch
 
 enum class ButtonVariant {
     Primary,
@@ -478,90 +495,299 @@ fun <T> SegmentedControl(
     val trayShape = RoundedCornerShape(Tokens.Radius.pill)
     val itemShape = RoundedCornerShape(Tokens.Radius.pill)
 
+    val trayPadding = Tokens.Spacing.half
+    val itemGap = Tokens.Spacing.half
+    val trayHeight = controlHeight + trayPadding * 2
+    val itemVisualHeight = (trayHeight - trayPadding * 2).coerceAtLeast(Tokens.Spacing.half)
+    val touchHeight = Tokens.Interaction.touchTargetAndroid
+    val density = LocalDensity.current
+    val gapPx = with(density) { itemGap.toPx() }
+    val touchPaddingY = with(density) {
+        (touchHeight.toPx() - itemVisualHeight.toPx()) / 2f
+    }
+
+    // Full-width controls with few options keep the reference's equal segments.
+    // Many options (the nine quick-entry categories) use their text width and
+    // the tray scrolls, so no label is squeezed into one letter per line.
+    // Short non-full-width controls also keep their text width; measuring them
+    // inside a horizontal scroll container collapses the items to zero width.
+    val useEqualSegments = fullWidth && options.size <= 4
+    val useScroll = fullWidth && options.size > 4
+
+    val selectedIndex = options.indexOfFirst { it.value == value }
+    val itemWidths = remember { mutableStateMapOf<Int, Int>() }
+    val scrollState = rememberScrollState()
+    var viewportWidthPx by remember { mutableIntStateOf(0) }
+    val scope = rememberCoroutineScope()
+    var dragging by remember { mutableStateOf(false) }
+    var previewIndex by remember { mutableIntStateOf(-1) }
+    var dragStartCumulative by remember { mutableFloatStateOf(0f) }
+    var dragStartX by remember { mutableFloatStateOf(0f) }
+    var dragTotalX by remember { mutableFloatStateOf(0f) }
+    val reduceMotion = rememberReduceMotion()
+    val indicatorEasing = CubicBezierEasing(
+        Tokens.Motion.standard.x1, Tokens.Motion.standard.y1,
+        Tokens.Motion.standard.x2, Tokens.Motion.standard.y2,
+    )
+    val indicatorAnimation = if (reduceMotion) {
+        tween<Float>(durationMillis = 0)
+    } else {
+        tween(durationMillis = Tokens.Motion.baseMillis, easing = indicatorEasing)
+    }
+
+    fun leftOf(index: Int): Float {
+        var x = 0f
+        for (i in 0 until index) {
+            x += (itemWidths[i] ?: 0) + gapPx
+        }
+        return x
+    }
+
+    fun itemAt(contentX: Float): Int? {
+        if (options.isEmpty()) return null
+        val enabled = options.indices.filter { options[it].enabled }
+        if (enabled.isEmpty()) return null
+        val first = enabled.first()
+        val last = enabled.last()
+        if (contentX < leftOf(first)) return first
+        if (contentX > leftOf(last) + (itemWidths[last] ?: 0)) return last
+        for (i in enabled) {
+            val left = leftOf(i)
+            val w = itemWidths[i] ?: continue
+            val margin = if (i == previewIndex) 0f else min(8f, w / 3f)
+            if (contentX >= left + margin && contentX <= left + w - margin) return i
+        }
+        return null
+    }
+
+    fun scrollToItem(index: Int, animated: Boolean) {
+        if (!useScroll || index !in options.indices) return
+        val left = leftOf(index)
+        val w = itemWidths[index] ?: return
+        val last = options.lastIndex
+        val total = if (last >= 0) leftOf(last) + (itemWidths[last] ?: 0) else 0f
+        val viewport = if (viewportWidthPx > 0) {
+            (viewportWidthPx - with(density) { (trayPadding * 2).toPx() }).coerceAtLeast(1f)
+        } else {
+            (total - scrollState.maxValue).coerceAtLeast(1f)
+        }
+        val target = (left + w / 2f - viewport / 2f)
+            .coerceIn(0f, scrollState.maxValue.toFloat())
+        val spec = if (animated && !reduceMotion) {
+            tween<Float>(durationMillis = 150)
+        } else {
+            tween<Float>(durationMillis = 0)
+        }
+        scope.launch { scrollState.animateScrollTo(target.toInt(), spec) }
+    }
+
+    LaunchedEffect(selectedIndex, dragging, viewportWidthPx, itemWidths.size) {
+        if (!useScroll || dragging || selectedIndex < 0) return@LaunchedEffect
+        if (viewportWidthPx <= 0 || itemWidths.size < options.size) return@LaunchedEffect
+        scrollToItem(selectedIndex, animated = true)
+    }
+
+    val targetIndex = if (dragging) previewIndex else selectedIndex
+    val targetLeft = if (targetIndex >= 0) leftOf(targetIndex) else 0f
+    val targetWidth = if (targetIndex >= 0) itemWidths[targetIndex] ?: 0 else 0
+    val indicatorLeft by animateFloatAsState(
+        targetValue = targetLeft,
+        animationSpec = if (dragging) tween<Float>(durationMillis = 0) else indicatorAnimation,
+        label = "segmentedIndicatorX",
+    )
+    val indicatorWidth by animateFloatAsState(
+        targetValue = targetWidth.toFloat(),
+        animationSpec = if (dragging) tween<Float>(durationMillis = 0) else indicatorAnimation,
+        label = "segmentedIndicatorW",
+    )
+
     Box(
         modifier = modifier
-            .defaultMinSize(minHeight = Tokens.Interaction.touchTargetAndroid),
+            .defaultMinSize(minHeight = touchHeight)
+            .then(if (fullWidth) Modifier.fillMaxWidth() else Modifier.wrapContentWidth())
+            .onGloballyPositioned { viewportWidthPx = it.size.width }
+            .semantics {
+                if (label.isNotBlank()) contentDescription = label
+            },
+        contentAlignment = Alignment.Center,
     ) {
         val wellSpec = shadowOf(s.well)
         val controlSpec = shadowOf(s.control)
         if (orientation == Orientation.Horizontal) {
-            Row(
+            Box(
                 modifier = Modifier
                     .then(if (fullWidth) Modifier.fillMaxWidth() else Modifier.wrapContentWidth())
-                    .heightIn(min = controlHeight)
+                    .height(trayHeight)
                     .dropShadow(wellSpec.drop, trayShape)
                     .insetShadow(wellSpec.inset, trayShape)
                     .clip(trayShape)
-                    .background(c.sunken)
-                    .padding(Tokens.Spacing.xs),
-                horizontalArrangement = Arrangement.spacedBy(Tokens.Spacing.xs),
-                verticalAlignment = Alignment.CenterVertically,
+                    .background(c.sunken),
+            )
+            Box(
+                modifier = Modifier
+                    .then(if (fullWidth) Modifier.fillMaxWidth() else Modifier.wrapContentWidth())
+                    .height(touchHeight)
+                    .then(if (useScroll) Modifier.horizontalScroll(scrollState) else Modifier)
+                    .padding(horizontal = trayPadding),
             ) {
-                options.forEachIndexed { index, option ->
-                    val selected = option.value == value
-                    val itemInteraction = remember(option.value) { MutableInteractionSource() }
-                    val itemPressed by itemInteraction.collectIsPressedAsState()
-                    val targetColor = when {
-                        selected -> c.raised
-                        itemPressed -> c.controlHover
-                        else -> Color.Transparent
-                    }
-                    val itemColor = targetColor
+                Box(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .then(
+                            if (useEqualSegments) Modifier.fillMaxWidth()
+                            else Modifier.wrapContentWidth()
+                        ),
+                ) {
                     Box(
                         modifier = Modifier
-                            .then(if (orientation == Orientation.Vertical) Modifier else Modifier.weight(1f))
-                            .defaultMinSize(minHeight = Tokens.Interaction.touchTargetAndroid)
-                            .heightIn(min = controlHeight)
-                            .then(if (selected) Modifier.dropShadow(controlSpec.drop, itemShape) else Modifier)
-                            .then(if (selected) Modifier.insetShadow(controlSpec.inset, itemShape) else Modifier)
-                            .clip(itemShape)
-                            .background(itemColor)
-                            .padding(horizontal = itemPadding)
-                            .selectable(
-                                selected = selected,
-                                enabled = option.enabled,
-                                role = Role.RadioButton,
-                                interactionSource = itemInteraction,
-                                indication = null,
-                                onClick = { if (option.enabled) onValueChange(option.value) },
-                            )
-                            .semantics {
-                                this.selected = selected
-                                if (!option.enabled) disabled()
-                            },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        option.icon?.let {
-                            Box(
-                                modifier = Modifier.size(Tokens.Interaction.iconSm),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                CompositionLocalProvider(LocalContentColor provides if (selected) c.onSurface else c.inkSecondary) {
-                                    it()
-                                }
+                            .graphicsLayer {
+                                translationX = indicatorLeft
+                                translationY = touchPaddingY
                             }
-                        }
-                        if (!iconOnly) {
-                            Text(
-                                text = option.label,
-                                style = Tokens.Typography.label.merge(
-                                    TextStyle(color = when {
+                            .size(
+                                width = with(density) { indicatorWidth.toDp() },
+                                height = itemVisualHeight,
+                            )
+                            .clip(trayShape)
+                            .then(
+                                if (selectedIndex >= 0) Modifier.dropShadow(controlSpec.drop, trayShape)
+                                else Modifier
+                            )
+                            .then(
+                                if (selectedIndex >= 0) Modifier.insetShadow(controlSpec.inset, trayShape)
+                                else Modifier
+                            )
+                            .background(
+                                if (selectedIndex >= 0) c.raised else Color.Transparent
+                            ),
+                    )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .then(
+                                        if (useEqualSegments) Modifier.fillMaxWidth()
+                                        else Modifier
+                                    ),
+                                horizontalArrangement = Arrangement.spacedBy(itemGap),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                options.forEachIndexed { index, option ->
+                                    val selected = option.value == value
+                                    val itemInteraction = remember(option.value) { MutableInteractionSource() }
+                                    val itemPressed by itemInteraction.collectIsPressedAsState()
+                                    val itemHovered by itemInteraction.collectIsHoveredAsState()
+                                    val labelColor = when {
                                         !option.enabled -> c.inkDisabled
                                         selected -> c.onSurface
+                                        itemPressed || itemHovered -> c.onSurface
                                         else -> c.inkSecondary
-                                    }),
-                                ),
-                            )
-                        }
-                        option.count?.let { count ->
-                            Text(
-                                text = count.toString(),
-                                style = Tokens.Typography.caption.merge(
-                                    TextStyle(color = if (selected) c.inkSecondary else c.inkTertiary),
-                                ),
-                            )
-                        }
-                    }
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .then(if (useEqualSegments) Modifier.weight(1f) else Modifier)
+                                            .height(touchHeight)
+                                            .onGloballyPositioned { itemWidths[index] = it.size.width }
+                                            .hoverable(itemInteraction)
+                                            .pointerInput(option.value) {
+                                                detectHorizontalDragGestures(
+                                                    onDragStart = { start ->
+                                                        dragStartCumulative = leftOf(index)
+                                                        dragStartX = start.x
+                                                        dragTotalX = 0f
+                                                        previewIndex = index
+                                                        dragging = true
+                                                    },
+                                                    onHorizontalDrag = { _, dragAmount ->
+                                                        dragTotalX += dragAmount
+                                                        val contentX =
+                                                            dragStartCumulative + dragStartX + dragTotalX
+                                                        val target = itemAt(contentX) ?: previewIndex
+                                                        if (target != previewIndex) previewIndex = target
+                                                        if (previewIndex >= 0) {
+                                                            scrollToItem(previewIndex, animated = false)
+                                                        }
+                                                    },
+                                                    onDragEnd = {
+                                                        val contentX =
+                                                            dragStartCumulative + dragStartX + dragTotalX
+                                                        val target = itemAt(contentX) ?: previewIndex
+                                                        if (target >= 0 && target < options.size) {
+                                                            onValueChange(options[target].value)
+                                                        }
+                                                        previewIndex = -1
+                                                        dragging = false
+                                                    },
+                                                    onDragCancel = {
+                                                        previewIndex = -1
+                                                        dragging = false
+                                                    },
+                                                )
+                                            }
+                                            .selectable(
+                                                selected = selected,
+                                                enabled = option.enabled,
+                                                role = Role.RadioButton,
+                                                interactionSource = itemInteraction,
+                                                indication = null,
+                                                onClick = {
+                                                    if (option.enabled) onValueChange(option.value)
+                                                },
+                                            )
+                                            .semantics {
+                                                contentDescription = option.label
+                                                this.selected = selected
+                                                if (!option.enabled) disabled()
+                                            },
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .then(if (useEqualSegments) Modifier.fillMaxWidth() else Modifier)
+                                                .padding(horizontal = itemPadding)
+                                                .height(itemVisualHeight),
+                                            horizontalArrangement = Arrangement.spacedBy(
+                                                Tokens.Spacing.iconGap,
+                                                Alignment.CenterHorizontally,
+                                            ),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            option.icon?.let {
+                                                Box(
+                                                    modifier = Modifier.size(Tokens.Interaction.iconSm),
+                                                    contentAlignment = Alignment.Center,
+                                                ) {
+                                                    CompositionLocalProvider(
+                                                        LocalContentColor provides labelColor,
+                                                    ) {
+                                                        it()
+                                                    }
+                                                }
+                                            }
+                                            if (!iconOnly) {
+                                                Text(
+                                                    text = option.label,
+                                                    maxLines = 1,
+                                                    softWrap = false,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    style = Tokens.Typography.label.merge(
+                                                        TextStyle(color = labelColor),
+                                                    ),
+                                                )
+                                            }
+                                            option.count?.let { count ->
+                                                Text(
+                                                    text = count.toString(),
+                                                    style = Tokens.Typography.caption.merge(
+                                                        TextStyle(
+                                                            color = if (selected) c.inkSecondary else c.inkTertiary,
+                                                        ),
+                                                    ),
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                                                        }
                 }
             }
         } else {
@@ -606,6 +832,9 @@ fun <T> SegmentedControl(
                         if (!iconOnly) {
                             Text(
                                 text = option.label,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
                                 style = Tokens.Typography.label.merge(
                                     TextStyle(color = if (selected) c.onSurface else c.inkSecondary),
                                 ),
@@ -615,6 +844,21 @@ fun <T> SegmentedControl(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun rememberReduceMotion(): Boolean {
+    val context = LocalContext.current
+    return remember(context) {
+        val resolver = context.contentResolver
+        val animator = Settings.Global.getFloat(
+            resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f,
+        )
+        val transition = Settings.Global.getFloat(
+            resolver, Settings.Global.TRANSITION_ANIMATION_SCALE, 1f,
+        )
+        animator == 0f || transition == 0f
     }
 }
 
