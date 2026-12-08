@@ -84,6 +84,18 @@ fun calculateAccountBalance(
     return balance
 }
 
+fun calculateTotalBalance(
+    accountIds: Iterable<String>,
+    transactions: Iterable<Transaction>,
+    transfers: Iterable<Transfer>,
+): Long {
+    var total = 0L
+    accountIds.distinct().forEach { accountId ->
+        total = safeAdd(total, calculateAccountBalance(accountId, transactions, transfers))
+    }
+    return total
+}
+
 fun calculateDailySpend(
     date: String,
     transactions: Iterable<Transaction>,

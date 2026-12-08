@@ -51,4 +51,52 @@ class CashRecountTest {
         assertEquals(25_000L, calculateAccountBalance("tunai", transactions, transfers))
         assertEquals(5_000L, calculateDailySpend("2026-12-06", transactions, setOf("makan")))
     }
+
+    @Test
+    fun calculatesCombinedBalanceAcrossAccountsWithoutDoubleCounting() {
+        val transactions = listOf(
+            Transaction(
+                "tx-income",
+                100_000L,
+                TransactionKind.INCOME,
+                "bank",
+                "pemasukan",
+                "gaji",
+                emptyList(),
+                "2026-12-06T08:00:00+07:00",
+                TransactionSource.MANUAL,
+            ),
+            Transaction(
+                "tx-expense-cash",
+                15_000L,
+                TransactionKind.EXPENSE,
+                "tunai",
+                "makan",
+                "bakso",
+                emptyList(),
+                "2026-12-06T12:00:00+07:00",
+                TransactionSource.QUICK,
+            ),
+            Transaction(
+                "tx-expense-gopay",
+                30_000L,
+                TransactionKind.EXPENSE,
+                "gopay",
+                "kopi",
+                "kopi",
+                emptyList(),
+                "2026-12-06T14:00:00+07:00",
+                TransactionSource.QUICK,
+            ),
+        )
+        val transfers = listOf(
+            Transfer("tr-1", "bank", "tunai", 25_000L, "2026-12-06T09:00:00+07:00"),
+        )
+
+        assertEquals(
+            55_000L,
+            calculateTotalBalance(listOf("tunai", "bank", "gopay", "tunai"), transactions, transfers),
+        )
+        assertEquals(0L, calculateTotalBalance(emptyList(), transactions, transfers))
+    }
 }
