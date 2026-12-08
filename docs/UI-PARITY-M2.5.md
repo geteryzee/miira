@@ -81,7 +81,7 @@ Seluruh komponen inti M2.5c telah di-port 1:1 ke [`RuviiaComponents.kt`](../andr
 ### Catatan polesan & temuan Sesi 5c (untuk eksekusi sebelum M2.5f)
 
 - **Polesan komponen**: balik urutan modifier `.insetShadow(...)` sesudah `.background(...)`, tambah blur/sudut pada `insetShadow`, perbaiki `SegmentedControl` `fullWidth = false` agar tray `sunken` tidak kolaps (sibling `Box` kosong), serta selaraskan stretch `left`/`right` (`90ms`) dan feel scrub pill.
-- **Relayout layar (M2.5d/e)**: ganti `NavigationBar` ke `BottomNav`, rapikan tombol `Ubah`/`Hapus` Riwayat, rapikan aksi Dompet (`Jadikan default`/`Ubah`/`Hapus`), susun daftar `Kategori dan kata kunci` Atur mengikuti `organisms/InboxList`, tambahkan `Island`/`GroupedList`/`StatTile`/`EmptyState`, hindari label ganda `AccountDropdown`, dan pakai `fieldRaised` pada input dialog.
+- **Relayout layar (M2.5d/e)**: ganti `NavigationBar` (6 tab) ke `BottomNav` dengan tepat 5 item (4 menu layar: Beranda, Pemasukan, Riwayat, Dompet + 1 tombol Lainnya/More untuk layar lain seperti Bensin dan Atur), rapikan tombol `Ubah`/`Hapus` Riwayat, rapikan aksi Dompet (`Jadikan default`/`Ubah`/`Hapus`), pakai `SegmentedControl` untuk kebijakan carry sisa/kelebihan di layar Atur, susun daftar `Kategori dan kata kunci` Atur mengikuti `organisms/InboxList`, tambahkan `Island`/`GroupedList`/`StatTile`/`EmptyState`, hindari label ganda `AccountDropdown`, dan pakai `fieldRaised` pada input dialog.
 
 ## Matriks state dan interaksi referensi
 
