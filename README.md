@@ -34,6 +34,8 @@ Lihat [`docs/STATUS.md`](docs/STATUS.md) dan [`docs/ROADMAP.md`](docs/ROADMAP.md
 | [`docs/DECISIONS.md`](docs/DECISIONS.md) | Catatan keputusan dan alasannya |
 | [`docs/PRIVACY.md`](docs/PRIVACY.md) | Privasi, koneksi jaringan, model ancaman |
 | [`docs/DISTRIBUTION.md`](docs/DISTRIBUTION.md) | Rilis, tanda tangan APK, build sendiri |
+| [`docs/RELEASING.md`](docs/RELEASING.md) | Panduan langkah rilis pengelola |
+| [`CHANGELOG.md`](CHANGELOG.md) | Catatan perubahan tiap versi |
 
 ## Struktur repo
 

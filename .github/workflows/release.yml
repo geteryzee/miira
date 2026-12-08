@@ -1,0 +1,326 @@
+name: release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag uji untuk dry-run build (tanpa publish GitHub Release)"
+        required: false
+        default: "v0.1.0-dryrun"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      version_name: ${{ steps.meta.outputs.version_name }}
+      version_code: ${{ steps.meta.outputs.version_code }}
+      is_prerelease: ${{ steps.meta.outputs.is_prerelease }}
+      is_dry_run: ${{ steps.meta.outputs.is_dry_run }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Validasi tag & hitung versi
+        id: meta
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          import sys
+
+          event_name = os.environ["EVENT_NAME"]
+          raw_tag = os.environ["REF_NAME"] if event_name == "push" else os.environ.get("INPUT_TAG", "").strip()
+          is_dry_run = event_name != "push"
+
+          match = re.fullmatch(r"v([0-9]+)\.([0-9]+)\.([0-9]+)(?:-([0-9A-Za-z.-]+))?", raw_tag)
+          if not match:
+              sys.exit(f"Format tag tidak valid: '{raw_tag}'. Harus vX.Y.Z atau vX.Y.Z-<prerelease>.")
+
+          major, minor, patch = int(match.group(1)), int(match.group(2)), int(match.group(3))
+          prerelease = match.group(4)
+
+          if major > 2000 or minor > 99 or patch > 99:
+              sys.exit(f"Komponen versi di luar batas (major<=2000, minor<=99, patch<=99): {raw_tag}")
+
+          is_prerelease = prerelease is not None
+          if not is_prerelease:
+              offset = 99
+          else:
+              num_match = re.search(r"(?:^|\.)([0-9]+)$", prerelease)
+              offset = int(num_match.group(1)) if num_match else 0
+              if offset > 98:
+                  sys.exit(f"Nomor prarilis tidak boleh melebihi 98: {raw_tag}")
+
+          version_code = major * 1_000_000 + minor * 10_000 + patch * 100 + offset
+          if version_code <= 0:
+              sys.exit(f"versionCode hasil perhitungan harus positif: {version_code}")
+
+          version_name = raw_tag[1:]
+
+          if not is_prerelease and not is_dry_run:
+              with open("core/src/commonMain/kotlin/com/eryzee/ruviia/core/Version.kt", encoding="utf-8") as f:
+                  version_kt = f.read()
+              if f'const val APP_VERSION: String = "{version_name}"' not in version_kt:
+                  sys.exit(f"APP_VERSION di Version.kt belum sama dengan {version_name}.")
+
+              with open("web/package.json", encoding="utf-8") as f:
+                  web_pkg = json.load(f)
+              if web_pkg.get("version") != version_name:
+                  sys.exit(f"version di web/package.json ({web_pkg.get('version')}) belum sama dengan {version_name}.")
+
+              with open("android/build.gradle.kts", encoding="utf-8") as f:
+                  android_gradle = f.read()
+              if not re.search(rf'\?:\s*"{re.escape(version_name)}"', android_gradle):
+                  sys.exit(f"Fallback versionName di android/build.gradle.kts belum sama dengan {version_name}.")
+
+              with open("CHANGELOG.md", encoding="utf-8") as f:
+                  changelog = f.read()
+              if not re.search(rf"^## \[{re.escape(version_name)}\]", changelog, re.MULTILINE):
+                  sys.exit(f"Entri '## [{version_name}]' belum ada di CHANGELOG.md.")
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write(f"tag={raw_tag}\n")
+              out.write(f"version_name={version_name}\n")
+              out.write(f"version_code={version_code}\n")
+              out.write(f"is_prerelease={'true' if is_prerelease else 'false'}\n")
+              out.write(f"is_dry_run={'true' if is_dry_run else 'false'}\n")
+
+          print(f"Tervalidasi: tag={raw_tag}, versionName={version_name}, versionCode={version_code}, prerelease={is_prerelease}, dryRun={is_dry_run}")
+          PY
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: web/.nvmrc
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Cek token desain sinkron
+        run: node design/generator/generate.mjs --check
+      - name: Test core (JVM + JS)
+        run: ./gradlew :core:allTests --console=plain
+
+  build-android:
+    needs: validate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: android-actions/setup-android@v4
+      - name: Pasang Android SDK 37
+        run: sdkmanager "platforms;android-37.1" "build-tools;37.0.0"
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Siapkan keystore signing
+        id: signing
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          IS_DRY_RUN: ${{ needs.validate.outputs.is_dry_run }}
+        run: |
+          missing=0
+          for var_name in KEYSTORE_B64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            if [ -z "${!var_name}" ]; then
+              missing=1
+            fi
+          done
+
+          if [ "$missing" -eq 1 ]; then
+            if [ "$IS_DRY_RUN" = "true" ]; then
+              echo "Secrets signing belum terisi; dry-run dijalankan tanpa signing."
+              echo "sign_mode=unsigned-dryrun" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "::error::Secrets signing Android belum lengkap (ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD)."
+            exit 1
+          fi
+
+          keystore_file="$RUNNER_TEMP/release-keystore.jks"
+          printf '%s' "$KEYSTORE_B64" | tr -d '\r\n ' | base64 --decode > "$keystore_file"
+          chmod 600 "$keystore_file"
+          if [ ! -s "$keystore_file" ]; then
+            echo "::error::Hasil decode keystore kosong."
+            exit 1
+          fi
+          echo "sign_mode=signed" >> "$GITHUB_OUTPUT"
+      - name: Build APK release & verifikasi tanda tangan
+        env:
+          SIGN_MODE: ${{ steps.signing.outputs.sign_mode }}
+          TAG_NAME: ${{ needs.validate.outputs.tag }}
+          VERSION_NAME: ${{ needs.validate.outputs.version_name }}
+          VERSION_CODE: ${{ needs.validate.outputs.version_code }}
+          ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/release-keystore.jks
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          mkdir -p release-out
+          if [ "$SIGN_MODE" = "signed" ]; then
+            ./gradlew :android:assembleRelease \
+              "-PruviiaVersionName=$VERSION_NAME" \
+              "-PruviiaVersionCode=$VERSION_CODE" \
+              --console=plain
+            apk_src="android/build/outputs/apk/release/android-release.apk"
+            if [ ! -f "$apk_src" ]; then
+              echo "::error::APK release bertanda tangan tidak ditemukan di $apk_src"
+              exit 1
+            fi
+            "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose --print-certs "$apk_src"
+            cp "$apk_src" "release-out/ruviia-${TAG_NAME}.apk"
+          else
+            ./gradlew :android:assembleRelease \
+              -PruviiaAllowUnsignedRelease=true \
+              "-PruviiaVersionName=$VERSION_NAME" \
+              "-PruviiaVersionCode=$VERSION_CODE" \
+              --console=plain
+            apk_src="android/build/outputs/apk/release/android-release-unsigned.apk"
+            if [ ! -f "$apk_src" ]; then
+              echo "::error::APK dry-run unsigned tidak ditemukan di $apk_src"
+              exit 1
+            fi
+            cp "$apk_src" "release-out/ruviia-${TAG_NAME}-unsigned-dryrun.apk"
+          fi
+      - name: Bersihkan keystore sementara
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release-keystore.jks"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ruviia-release-apk
+          path: release-out/*.apk
+          if-no-files-found: error
+
+  build-web:
+    needs: validate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: web/.nvmrc
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.15.0
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Pasang dependency web
+        working-directory: web
+        run: pnpm install --frozen-lockfile
+      - name: Typecheck + build web
+        working-directory: web
+        run: pnpm build
+      - name: Kemas web UI zip
+        env:
+          TAG_NAME: ${{ needs.validate.outputs.tag }}
+        run: |
+          mkdir -p release-out
+          (cd web/dist && zip -r "../../release-out/web-ui-${TAG_NAME}.zip" .)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ruviia-release-web
+          path: release-out/web-ui-*.zip
+          if-no-files-found: error
+
+  publish-release:
+    needs: [validate, build-android, build-web]
+    if: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v4
+        with:
+          name: ruviia-release-apk
+          path: release-assets
+      - uses: actions/download-artifact@v4
+        with:
+          name: ruviia-release-web
+          path: release-assets
+      - name: Hitung & verifikasi SHA-256 checksums
+        env:
+          TAG_NAME: ${{ needs.validate.outputs.tag }}
+        run: |
+          cd release-assets
+          sha256sum "ruviia-${TAG_NAME}.apk" "web-ui-${TAG_NAME}.zip" > checksums.txt
+          sha256sum -c checksums.txt
+          cat checksums.txt
+      - name: Siapkan catatan rilis dari CHANGELOG.md
+        env:
+          TAG_NAME: ${{ needs.validate.outputs.tag }}
+          VERSION_NAME: ${{ needs.validate.outputs.version_name }}
+          IS_PRERELEASE: ${{ needs.validate.outputs.is_prerelease }}
+        run: |
+          python3 - <<'PY'
+          import os
+          import re
+          import sys
+
+          tag_name = os.environ["TAG_NAME"]
+          version_name = os.environ["VERSION_NAME"]
+          is_prerelease = os.environ["IS_PRERELEASE"] == "true"
+
+          with open("CHANGELOG.md", encoding="utf-8") as f:
+              content = f.read()
+
+          pattern = re.compile(
+              rf"^## \[{re.escape(version_name)}\][^\n]*\n(.*?)(?=^## \[|\Z)",
+              re.MULTILINE | re.DOTALL,
+          )
+          match = pattern.search(content)
+
+          if match:
+              body = match.group(1).strip()
+              if not body:
+                  sys.exit(f"Isi seksi [{version_name}] di CHANGELOG.md kosong.")
+          elif is_prerelease:
+              body = (
+                  f"Prarilis uji pipeline untuk tag `{tag_name}`.\n\n"
+                  "### Perubahan format data\n\n"
+                  "- Tidak ada perubahan format data.\n\n"
+                  "### Panduan & verifikasi\n\n"
+                  "- Verifikasi checksum: `sha256sum -c checksums.txt`\n"
+                  "- Panduan update Android: [Obtainium](https://github.com/ImranR98/Obtainium)\n"
+                  "- Build sendiri: lihat `docs/DISTRIBUTION.md` §6–7\n"
+              )
+          else:
+              sys.exit(f"Entri '## [{version_name}]' tidak ditemukan di CHANGELOG.md.")
+
+          with open("release-notes.md", "w", encoding="utf-8") as out:
+              out.write(body + "\n")
+          PY
+      - name: Terbitkan GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG_NAME: ${{ needs.validate.outputs.tag }}
+          IS_PRERELEASE: ${{ needs.validate.outputs.is_prerelease }}
+        run: |
+          flags=()
+          if [ "$IS_PRERELEASE" = "true" ]; then
+            flags+=(--prerelease)
+          fi
+          gh release create "$TAG_NAME" \
+            "release-assets/ruviia-${TAG_NAME}.apk" \
+            "release-assets/web-ui-${TAG_NAME}.zip" \
+            "release-assets/checksums.txt" \
+            --title "ruviia $TAG_NAME" \
+            --notes-file release-notes.md \
+            --verify-tag \
+            "${flags[@]}"

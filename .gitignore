@@ -18,6 +18,8 @@ keystore.properties
 !.env.example
 *.jks
 *.keystore
+*.p12
+*.pkcs12
 
 # === Build / output ===
 .gradle/
