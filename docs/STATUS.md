@@ -15,7 +15,7 @@
 | M2 Android offline | Selesai | Pemilik memverifikasi M2 selesai |
 | M2.5 Penyempurnaan UI Android | Selesai | Tahap 5a–5f selesai (cakupan ponsel); 20 tes instrumentasi di SM-A515F, `font_scale 1.5`, `:core:allTests`, `web` build/tsc, `generate.mjs --check`, audit Material3 0 temuan, dan `privacy-check` P1–P7 lulus. Layar lebar/tablet (`CmsShell`/`Sidebar`) & `DockedSheet` ditunda (`docs/UI-PARITY-M2.5.md`) |
 | M3 Rilis pribadi | Selesai | Pipeline CI `.github/workflows/release.yml`, signing aman di `android/build.gradle.kts`, `CHANGELOG.md`, `docs/RELEASING.md`; rilis `v0.1.0` (`versionCode` `10099`) terbit di GitHub Releases dengan `ruviia-v0.1.0.apk`, `web-ui-v0.1.0.zip`, dan `checksums.txt`, serta terverifikasi `sha256sum` + `apksigner` v2 |
-| Pakai sendiri ≥ 2 minggu | Sedang berjalan | Uji harian sejak `v0.0.1-test` & upgrade in-place `v0.1.0` berhasil tanpa uninstall; temuan awal di `#9`–`#16` dan patch `v0.1.1` (`#9`–`#13`) dikerjakan di `fix/v0.1.1-dogfooding` |
+| Pakai sendiri ≥ 2 minggu | Sedang berjalan | Uji harian sejak `v0.0.1-test` & upgrade in-place `v0.1.0` berhasil tanpa uninstall; temuan awal di `#9`–`#16` dan patch `v0.1.1` (`#9`–`#13`, `#18`–`#20`) dikerjakan di `fix/v0.1.1-dogfooding` |
 | M4–M12 | Belum mulai | |
 
 ## Pertanyaan terbuka (PRD §11)
@@ -42,9 +42,11 @@
 
 ## Catatan & masalah terbuka
 
-- [ ] **Saldo akun negatif:** transfer tidak boleh membuat saldo akun sumber minus. Pengeluaran masih boleh membuat saldo minus, tetapi perlu perhatian di akhir hari untuk memvalidasi penyebabnya. Dicatat sebagai temuan global; belum diimplementasikan.
+- [x] **Saldo akun negatif:** Pencatatan pengeluaran, transfer antar dompet, maupun pengeditan transaksi yang menyebabkan saldo dompet sumber berkurang menjadi negatif ditolak sebelum event disimpan (`ADR-021`, `#20`; `saldo == nominal` tetap diizinkan dan `EventMerger` tetap toleran replay/sync historis).
 
 ## Log perubahan status
+
+- 2026-12-08: Perbaikan pra-rilis `v0.1.1` (`#18`, `#19`, `#20`): pemilih `Combobox` Sumber dana & Kategori di Ubah transaksi, penanganan IME/edge-to-edge modal `Dialog`/`Sheet`, dan validasi saldo dompet tidak boleh negatif (`ADR-021`) di `fix/v0.1.1-dogfooding`.
 
 - 2026-12-08: Evaluasi pasca-M3 & `v0.1.0`: aset GitHub Release (`checksums.txt`, `apksigner` v2, manifest & bundle web), CI hijau, serta upgrade in-place APK rilis tanpa uninstall/hilang data terverifikasi; pengerjaan perbaikan `v0.1.1` (`#9`–`#13`) dimulai di `fix/v0.1.1-dogfooding`.
 
