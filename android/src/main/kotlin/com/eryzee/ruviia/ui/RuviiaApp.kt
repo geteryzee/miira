@@ -73,6 +73,8 @@ internal fun RuviiaApp(
         title: String,
         tone: ToastTone,
         description: String? = null,
+        actionLabel: String? = null,
+        onAction: (() -> Unit)? = null,
     ) {
         toastSeq += 1L
         toast = ToastMessage(
@@ -80,6 +82,8 @@ internal fun RuviiaApp(
             title = title,
             description = description,
             tone = tone,
+            actionLabel = actionLabel,
+            onAction = onAction,
         )
     }
 
@@ -110,6 +114,15 @@ internal fun RuviiaApp(
                     onSuccess(result)
                 }
             }
+        }
+    }
+
+    fun undoTransaction(transactionId: String) {
+        submit({ repository -> repository.undoTransaction(transactionId); null }) {
+            if (undoTransactionId == transactionId) {
+                undoTransactionId = null
+            }
+            showToast(resources.getString(R.string.toast_undone), ToastTone.Neutral)
         }
     }
 
@@ -204,15 +217,17 @@ internal fun RuviiaApp(
                             ) { id ->
                                 undoTransactionId = id
                                 onSaved()
-                                showToast(resources.getString(R.string.toast_saved), ToastTone.Success)
+                                showToast(
+                                    title = resources.getString(R.string.toast_saved),
+                                    tone = ToastTone.Success,
+                                    actionLabel = id?.let { resources.getString(R.string.toast_undo) },
+                                    onAction = id?.let { savedId -> { undoTransaction(savedId) } },
+                                )
                             }
                         },
                         onUndo = {
                             val transactionId = undoTransactionId ?: return@HomeScreen
-                            submit({ repository -> repository.undoTransaction(transactionId); null }) {
-                                undoTransactionId = null
-                                showToast(resources.getString(R.string.toast_undone), ToastTone.Neutral)
-                            }
+                            undoTransaction(transactionId)
                         },
                         onNavigateToHistory = { page = LedgerPage.HISTORY },
                     )
@@ -224,15 +239,17 @@ internal fun RuviiaApp(
                             submit({ repository -> repository.addIncome(amount, account, note) }) { id ->
                                 undoTransactionId = id
                                 onSaved()
-                                showToast(resources.getString(R.string.toast_saved), ToastTone.Success)
+                                showToast(
+                                    title = resources.getString(R.string.toast_saved),
+                                    tone = ToastTone.Success,
+                                    actionLabel = id?.let { resources.getString(R.string.toast_undo) },
+                                    onAction = id?.let { savedId -> { undoTransaction(savedId) } },
+                                )
                             }
                         },
                         onUndo = {
                             val transactionId = undoTransactionId ?: return@IncomeScreen
-                            submit({ repository -> repository.undoTransaction(transactionId); null }) {
-                                undoTransactionId = null
-                                showToast(resources.getString(R.string.toast_undone), ToastTone.Neutral)
-                            }
+                            undoTransaction(transactionId)
                         },
                     )
                     LedgerPage.HISTORY -> HistoryScreen(

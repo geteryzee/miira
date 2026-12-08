@@ -19,6 +19,7 @@
     <string name="toast_saved">Tersimpan</string>
     <string name="toast_updated">Perubahan tersimpan</string>
     <string name="toast_deleted">Dihapus</string>
+    <string name="toast_undo">Urungkan</string>
     <string name="toast_undone">Transaksi diurungkan</string>
     <string name="home_title">Hari ini</string>
     <string name="allowance_remaining">Sisa jatah hari ini</string>
