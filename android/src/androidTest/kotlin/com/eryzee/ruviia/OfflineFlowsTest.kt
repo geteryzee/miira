@@ -25,6 +25,7 @@ import com.eryzee.ruviia.core.AccountDefinition
 import com.eryzee.ruviia.core.AccountKind
 import com.eryzee.ruviia.core.CategoryDefinition
 import com.eryzee.ruviia.core.SettingValue
+import com.eryzee.ruviia.core.TransactionChange
 import com.eryzee.ruviia.core.TransactionKind
 import com.eryzee.ruviia.core.TransactionSource
 import com.eryzee.ruviia.core.calculateAccountBalance
@@ -65,6 +66,7 @@ class OfflineFlowsTest {
             repository.upsertAccount(
                 AccountDefinition("bca", "BCA", AccountKind.BANK, listOf("bca")),
             )
+            repository.addIncome(50_000L, "bca", "Saldo awal BCA")
         } finally {
             repository.close()
         }
@@ -108,6 +110,15 @@ class OfflineFlowsTest {
 
     @Test
     fun readyHomeToQuickSaveMeetsTwoSecondTarget() {
+        scenario.close()
+        val repository = OfflineLedgerRepository(InstrumentationRegistry.getInstrumentation().targetContext)
+        try {
+            repository.addIncome(50_000L, "tunai", "Saldo awal")
+        } finally {
+            repository.close()
+        }
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+
         waitForEnabledNode("Catat pengeluaran")
         val homeReadyAt = SystemClock.elapsedRealtime()
         composeRule.onNodeWithContentDescription("Catat pengeluaran").performTextInput("bakso 15rb")
@@ -148,6 +159,7 @@ class OfflineFlowsTest {
                 AccountDefinition("gopay-wallet", "GoPay", AccountKind.EWALLET, listOf("gopay")),
             )
             repository.setDefaultAccount("gopay-wallet")
+            repository.addIncome(50_000L, "gopay-wallet", "Saldo awal")
             repository.addQuickEntry(
                 amount = 25_000L,
                 account = "gopay-wallet",
@@ -198,6 +210,7 @@ class OfflineFlowsTest {
             repository.upsertAccount(
                 AccountDefinition("gopay-wallet", "GoPay", AccountKind.EWALLET, listOf("gopay")),
             )
+            repository.addIncome(50_000L, "tunai", "Saldo awal")
             repository.createTransfer(" Tunai ", "GoPay", 25_000L, "Top up")
             repository.createTransfer("tunai", "gopay", 1_000L, "Top up alias")
 
@@ -229,6 +242,7 @@ class OfflineFlowsTest {
                 repository.createTransfer("tunai", "friend-gopay", 25_000L, "Top up teman")
             }.isFailure)
 
+            repository.addIncome(100_000L, "tunai", "Saldo awal")
             repository.addQuickEntry(
                 amount = 25_000L,
                 account = "tunai",
@@ -247,8 +261,9 @@ class OfflineFlowsTest {
             )
 
             val state = repository.snapshot().state
-            assertEquals(2, state.transactions.size)
-            assertTrue(state.transactions.values.all { it.kind == TransactionKind.EXPENSE })
+            val expenses = state.transactions.values.filter { it.kind == TransactionKind.EXPENSE }
+            assertEquals(3, state.transactions.size)
+            assertEquals(2, expenses.size)
             assertTrue(state.transfers.isEmpty())
             assertTrue(state.accounts.isEmpty())
         } finally {
@@ -373,6 +388,10 @@ class OfflineFlowsTest {
         composeRule.onNodeWithText("Simpan").performClick()
         composeRule.onNodeWithText("Jadikan default").performClick()
 
+        composeRule.onNode(hasText("Pemasukan") and hasClickAction()).performClick()
+        composeRule.onNodeWithContentDescription("Nominal pemasukan (rupiah)").performTextInput("50000")
+        composeRule.onNodeWithText("Simpan pemasukan").performClick()
+
         composeRule.onNodeWithText("Beranda").performClick()
         composeRule.waitUntil(timeoutMillis = 2_000L) {
             composeRule.onAllNodesWithText("Sumber default: GoPay").fetchSemanticsNodes().isNotEmpty()
@@ -401,12 +420,21 @@ class OfflineFlowsTest {
 
         composeRule.onNodeWithText("Dompet").performClick()
         composeRule.waitUntil(timeoutMillis = 2_000L) {
-            composeRule.onAllNodesWithText("Rp -25.000").fetchSemanticsNodes().isNotEmpty()
+            composeRule.onAllNodesWithText("Rp 25.000").fetchSemanticsNodes().isNotEmpty()
         }
     }
 
     @Test
     fun unmatchedQuickEntryRequiresManualCategorySelection() {
+        scenario.close()
+        val repository = OfflineLedgerRepository(InstrumentationRegistry.getInstrumentation().targetContext)
+        try {
+            repository.addIncome(50_000L, "tunai", "Saldo awal")
+        } finally {
+            repository.close()
+        }
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+
         composeRule.waitUntil(timeoutMillis = 2_000L) {
             composeRule.onAllNodesWithText("Catat pengeluaran").fetchSemanticsNodes().isNotEmpty()
         }
@@ -447,6 +475,15 @@ class OfflineFlowsTest {
 
     @Test
     fun historyShowsIndonesianDateHeaderAndTime() {
+        scenario.close()
+        val repository = OfflineLedgerRepository(InstrumentationRegistry.getInstrumentation().targetContext)
+        try {
+            repository.addIncome(50_000L, "tunai", "Saldo awal")
+        } finally {
+            repository.close()
+        }
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+
         waitForEnabledNode("Catat pengeluaran")
         composeRule.onNodeWithContentDescription("Catat pengeluaran").performTextInput("bakso 15rb")
         composeRule.waitForIdle()
@@ -461,7 +498,216 @@ class OfflineFlowsTest {
             composeRule.onAllNodesWithText("Hari ini •", substring = true).fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.waitUntil(timeoutMillis = 2_000L) {
-            composeRule.onAllNodesWithText("makan • tunai • ", substring = true).fetchSemanticsNodes().isNotEmpty()
+            composeRule.onAllNodesWithText("Makan • Tunai • ", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    @Test
+    fun historyEditDialogChangesTransactionCategoryFromList() {
+        scenario.close()
+        val repository = OfflineLedgerRepository(InstrumentationRegistry.getInstrumentation().targetContext)
+        try {
+            repository.setAmountSetting("allowance.daily", 50_000L)
+            repository.upsertAccount(
+                AccountDefinition("gopay-wallet", "GoPay", AccountKind.EWALLET, listOf("gopay")),
+            )
+            repository.addIncome(50_000L, "tunai", "Saldo awal tunai")
+            repository.addIncome(50_000L, "gopay-wallet", "Saldo awal gopay")
+        } finally {
+            repository.close()
+        }
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+
+        waitForEnabledNode("Catat pengeluaran")
+        composeRule.onNodeWithContentDescription("Catat pengeluaran").performTextInput("bakso 15rb")
+        composeRule.waitForIdle()
+        waitForEnabledNode("Simpan")
+        composeRule.onNodeWithText("Simpan").performClick()
+        composeRule.waitUntil(timeoutMillis = 2_000L) {
+            composeRule.onAllNodesWithText("Rp 35.000").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        composeRule.onNodeWithText("Riwayat").performClick()
+        composeRule.waitUntil(timeoutMillis = 2_000L) {
+            composeRule.onAllNodesWithText("Ubah").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onAllNodesWithText("Ubah")[0].performClick()
+        composeRule.waitUntil(timeoutMillis = 2_000L) {
+            composeRule.onAllNodesWithContentDescription("Sumber dana").fetchSemanticsNodes().isNotEmpty()
+        }
+        val accountField = composeRule.onNodeWithContentDescription("Sumber dana")
+        accountField.performTextClearance()
+        accountField.performTextInput("go")
+        composeRule.waitUntil(timeoutMillis = 2_000L) {
+            composeRule.onAllNodesWithText("GoPay").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("edit-account-option-gopay-wallet").performScrollTo().performClick()
+
+        val categoryField = composeRule.onNodeWithContentDescription("Kategori")
+        categoryField.performTextClearance()
+        categoryField.performTextInput("lain")
+        composeRule.waitUntil(timeoutMillis = 2_000L) {
+            composeRule.onAllNodesWithText("Lain-lain").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("edit-category-option-lain-lain").performScrollTo().performClick()
+        composeRule.onNodeWithText("Simpan").performClick()
+
+        composeRule.waitUntil(timeoutMillis = 2_000L) {
+            composeRule.onAllNodesWithText("Lain-lain • GoPay • ", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("Beranda").performClick()
+        composeRule.waitUntil(timeoutMillis = 2_000L) {
+            composeRule.onAllNodesWithText("Rp 50.000").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("Dompet").performClick()
+        composeRule.waitUntil(timeoutMillis = 2_000L) {
+            composeRule.onAllNodesWithText("Rp 35.000").fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    @Test
+    fun insufficientBalanceRejectsExpenseAndAllowsExactZeroRemaining() {
+        scenario.close()
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val repository = OfflineLedgerRepository(context)
+        try {
+            repository.addIncome(10_000L, "tunai", "Saldo awal")
+            assertTrue(
+                runCatching {
+                    repository.addQuickEntry(
+                        amount = 15_000L,
+                        account = "tunai",
+                        category = "makan",
+                        note = "bakso",
+                        tags = emptyList(),
+                        fuel = null,
+                    )
+                }.isFailure,
+            )
+            assertEquals(1, repository.snapshot().events.size)
+        } finally {
+            repository.close()
+        }
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+
+        waitForEnabledNode("Catat pengeluaran")
+        val input = composeRule.onNodeWithContentDescription("Catat pengeluaran")
+        input.performTextInput("bakso 15rb")
+        composeRule.waitForIdle()
+        waitForEnabledNode("Simpan")
+        composeRule.onNodeWithText("Simpan").performClick()
+        composeRule.waitUntil(timeoutMillis = 2_000L) {
+            composeRule.onAllNodesWithText(
+                "Saldo Tunai tidak mencukupi (tersisa Rp 10.000).",
+            ).fetchSemanticsNodes().isNotEmpty()
+        }
+
+        input.performTextClearance()
+        input.performTextInput("bakso 10rb")
+        composeRule.waitForIdle()
+        waitForEnabledNode("Simpan")
+        composeRule.onNodeWithText("Simpan").performClick()
+        composeRule.waitUntil(timeoutMillis = 2_000L) {
+            composeRule.onAllNodesWithText("bakso").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        composeRule.onNodeWithText("Dompet").performClick()
+        scrollWalletToBottom()
+        composeRule.waitUntil(timeoutMillis = 2_000L) {
+            composeRule.onAllNodesWithText("Saldo tunai tercatat: Rp 0").fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    @Test
+    fun walletTransferRejectsInsufficientSourceBalance() {
+        scenario.close()
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val repository = OfflineLedgerRepository(context)
+        try {
+            repository.upsertAccount(
+                AccountDefinition("gopay-wallet", "GoPay", AccountKind.EWALLET, listOf("gopay")),
+            )
+            repository.addIncome(20_000L, "tunai", "Saldo awal")
+            assertTrue(
+                runCatching {
+                    repository.createTransfer("tunai", "gopay-wallet", 25_000L, "Melebihi saldo")
+                }.isFailure,
+            )
+        } finally {
+            repository.close()
+        }
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+
+        composeRule.waitUntil(timeoutMillis = 2_000L) {
+            composeRule.onAllNodesWithText("Dompet").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("Dompet").performClick()
+        composeRule.onNodeWithTag("wallet_screen_list")
+            .performScrollToNode(hasText("Transfer antar akun"))
+        composeRule.onNodeWithContentDescription("Nominal (rupiah)").performTextInput("25000")
+        composeRule.onNodeWithText("Simpan transfer").performScrollTo().performClick()
+        composeRule.waitUntil(timeoutMillis = 2_000L) {
+            composeRule.onAllNodesWithText(
+                "Saldo Tunai tidak mencukupi (tersisa Rp 20.000).",
+            ).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    @Test
+    fun editTransactionDialogRejectsInsufficientTargetWalletBalance() {
+        scenario.close()
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val repository = OfflineLedgerRepository(context)
+        try {
+            repository.upsertAccount(
+                AccountDefinition("gopay-wallet", "GoPay", AccountKind.EWALLET, listOf("gopay")),
+            )
+            repository.addIncome(30_000L, "tunai", "Saldo tunai")
+            val txId = repository.addQuickEntry(
+                amount = 15_000L,
+                account = "tunai",
+                category = "makan",
+                note = "bakso",
+                tags = emptyList(),
+                fuel = null,
+            )
+            assertTrue(
+                runCatching {
+                    repository.updateTransaction(
+                        txId,
+                        listOf(TransactionChange.Account("gopay-wallet")),
+                    )
+                }.isFailure,
+            )
+        } finally {
+            repository.close()
+        }
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+
+        composeRule.waitUntil(timeoutMillis = 2_000L) {
+            composeRule.onAllNodesWithText("Riwayat").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("Riwayat").performClick()
+        composeRule.waitUntil(timeoutMillis = 2_000L) {
+            composeRule.onAllNodesWithText("Ubah").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onAllNodesWithText("Ubah")[0].performClick()
+        composeRule.waitUntil(timeoutMillis = 2_000L) {
+            composeRule.onAllNodesWithContentDescription("Sumber dana").fetchSemanticsNodes().isNotEmpty()
+        }
+        val accountField = composeRule.onNodeWithContentDescription("Sumber dana")
+        accountField.performTextClearance()
+        accountField.performTextInput("go")
+        composeRule.waitUntil(timeoutMillis = 2_000L) {
+            composeRule.onAllNodesWithText("GoPay").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("edit-account-option-gopay-wallet").performScrollTo().performClick()
+        composeRule.onNodeWithText("Simpan").performClick()
+
+        composeRule.waitUntil(timeoutMillis = 2_000L) {
+            composeRule.onAllNodesWithText(
+                "Saldo GoPay tidak mencukupi (tersisa Rp 0).",
+            ).fetchSemanticsNodes().isNotEmpty()
         }
     }
 

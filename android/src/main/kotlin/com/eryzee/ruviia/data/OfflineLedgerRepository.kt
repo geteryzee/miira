@@ -5,6 +5,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import com.eryzee.ruviia.core.AccountDefinition
 import com.eryzee.ruviia.core.AccountKind
+import com.eryzee.ruviia.core.BalanceCheckResult
 import com.eryzee.ruviia.core.CategoryDefinition
 import com.eryzee.ruviia.core.EventMerger
 import com.eryzee.ruviia.core.FuelDetails
@@ -18,10 +19,14 @@ import com.eryzee.ruviia.core.TransactionChange
 import com.eryzee.ruviia.core.TransactionKind
 import com.eryzee.ruviia.core.TransactionSource
 import com.eryzee.ruviia.core.calculateAccountBalance
+import com.eryzee.ruviia.core.validateAccountDebit
+import com.eryzee.ruviia.core.validateTransactionUpdate
+import java.text.NumberFormat
 import java.time.Instant
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 data class LedgerSnapshot(
     val events: List<SyncEvent>,
@@ -79,6 +84,9 @@ class OfflineLedgerRepository(context: Context) : SQLiteOpenHelper(
         tags: List<String>,
         fuel: FuelDetails?,
     ): String {
+        require(amount > 0L) { "Nominal pengeluaran harus lebih dari nol." }
+        val state = snapshot().state
+        ensureSufficientBalance(account, amount, state)
         val context = nextContext()
         val transactionId = ulid.next()
         append(
@@ -144,6 +152,32 @@ class OfflineLedgerRepository(context: Context) : SQLiteOpenHelper(
 
     @Synchronized
     fun updateTransaction(transactionId: String, changes: List<TransactionChange>) {
+        val state = snapshot().state
+        val existing = state.transactions[transactionId]
+        if (existing != null) {
+            val newAccount = changes.filterIsInstance<TransactionChange.Account>()
+                .lastOrNull()
+                ?.value
+                ?: existing.account
+            val newAmount = changes.filterIsInstance<TransactionChange.Amount>()
+                .lastOrNull()
+                ?.value
+                ?: existing.amount
+            val check = validateTransactionUpdate(
+                existing = existing,
+                newAccount = newAccount,
+                newAmount = newAmount,
+                transactions = state.transactions.values,
+                transfers = state.transfers.values,
+            )
+            if (check is BalanceCheckResult.Insufficient) {
+                val affectedAccount = if (existing.kind == TransactionKind.EXPENSE) newAccount else existing.account
+                throw IllegalArgumentException(
+                    "Saldo ${accountDisplayName(affectedAccount, state)} tidak mencukupi " +
+                        "(tersisa ${formatRupiah(check.availableBalance)}).",
+                )
+            }
+        }
         val context = nextContext()
         append(
             SyncEventFactory.transactionUpdated(
@@ -164,12 +198,14 @@ class OfflineLedgerRepository(context: Context) : SQLiteOpenHelper(
 
     @Synchronized
     fun createTransfer(from: String, to: String, amount: Long, note: String?) {
+        require(amount > 0L) { "Nominal transfer harus lebih dari nol." }
         val state = snapshot().state
         val sourceAccount = resolveAccountId(from, "sumber transfer", state)
         val destinationAccount = resolveAccountId(to, "tujuan transfer", state)
         require(sourceAccount != destinationAccount) {
             "Akun sumber dan tujuan transfer harus berbeda."
         }
+        ensureSufficientBalance(sourceAccount, amount, state)
         val context = nextContext()
         append(
             SyncEventFactory.transferCreated(
@@ -411,6 +447,33 @@ class OfflineLedgerRepository(context: Context) : SQLiteOpenHelper(
 
     private fun nowWithOffset(): String = OffsetDateTime.now().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
 
+    private fun ensureSufficientBalance(accountId: String, amount: Long, state: MergedState) {
+        val check = validateAccountDebit(
+            account = accountId,
+            amount = amount,
+            transactions = state.transactions.values,
+            transfers = state.transfers.values,
+        )
+        if (check is BalanceCheckResult.Insufficient) {
+            throw IllegalArgumentException(
+                "Saldo ${accountDisplayName(accountId, state)} tidak mencukupi " +
+                    "(tersisa ${formatRupiah(check.availableBalance)}).",
+            )
+        }
+    }
+
+    private fun accountDisplayName(accountId: String, state: MergedState): String {
+        val defined = state.accounts[accountId]
+        return when {
+            accountId == CASH_ACCOUNT_ID && (defined == null || defined.name == CASH_ACCOUNT_ID) -> "Tunai"
+            defined != null -> defined.name
+            else -> accountId
+        }
+    }
+
+    private fun formatRupiah(amount: Long): String =
+        "Rp ${NumberFormat.getIntegerInstance(INDONESIAN_LOCALE).format(amount)}"
+
     private fun resolveAccountId(
         rawAccount: String,
         role: String,
@@ -453,5 +516,6 @@ class OfflineLedgerRepository(context: Context) : SQLiteOpenHelper(
         val accountAliasPattern = Regex("""[A-Za-z0-9_-]+""")
         val HLC_FORMAT: DateTimeFormatter =
             DateTimeFormatter.ofPattern("uuuu-MM-dd'T'HH:mm:ss.SSS'Z'").withZone(ZoneOffset.UTC)
+        val INDONESIAN_LOCALE: Locale = Locale.forLanguageTag("id-ID")
     }
 }

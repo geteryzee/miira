@@ -68,6 +68,13 @@
     <string name="delete_transaction_message">Transaksi “%1$s” akan ditandai dihapus.</string>
     <string name="amount_label">Nominal (rupiah)</string>
     <string name="category_label">Kategori</string>
+    <string name="category_select_placeholder">Pilih kategori</string>
+    <string name="transaction_account_label">Sumber dana</string>
+    <string name="account_search_placeholder">Cari dompet…</string>
+    <string name="category_search_combobox_placeholder">Cari kategori…</string>
+    <string name="combobox_search_placeholder">Cari…</string>
+    <string name="combobox_empty">Tidak ada yang cocok</string>
+    <string name="combobox_create_format">Buat “%1$s”</string>
     <string name="note_label">Catatan</string>
     <string name="note_optional">Catatan (opsional)</string>
     <string name="save_action">Simpan</string>
@@ -131,6 +138,7 @@
     <string name="fuel_price_history_item">%1$s — %2$s/liter</string>
     <string name="invalid_form">Periksa kembali nilai yang dimasukkan.</string>
     <string name="operation_error">Gagal menyimpan: %1$s</string>
+    <string name="insufficient_balance_error">Saldo %1$s tidak mencukupi (tersisa %2$s).</string>
     <string name="load_error">Data lokal tidak dapat dibaca.</string>
     <string name="retry_action">Coba lagi</string>
     <string name="unspecified_error">Kesalahan tanpa keterangan.</string>
