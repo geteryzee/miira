@@ -96,6 +96,115 @@ fun calculateTotalBalance(
     return total
 }
 
+sealed interface BalanceCheckResult {
+    data class Sufficient(
+        val availableBalance: Long,
+        val remainingBalance: Long,
+    ) : BalanceCheckResult
+
+    data class Insufficient(
+        val availableBalance: Long,
+        val requiredAmount: Long,
+        val shortfall: Long,
+    ) : BalanceCheckResult
+}
+
+fun validateAccountDebit(
+    account: String,
+    amount: Long,
+    transactions: Iterable<Transaction>,
+    transfers: Iterable<Transfer>,
+): BalanceCheckResult {
+    require(amount > 0L) { "Nominal harus lebih dari nol." }
+    val available = calculateAccountBalance(account, transactions, transfers)
+    return if (available >= amount) {
+        BalanceCheckResult.Sufficient(
+            availableBalance = available,
+            remainingBalance = safeAdd(available, -amount),
+        )
+    } else {
+        BalanceCheckResult.Insufficient(
+            availableBalance = available,
+            requiredAmount = amount,
+            shortfall = safeAdd(amount, -available),
+        )
+    }
+}
+
+fun validateTransactionUpdate(
+    existing: Transaction,
+    newAccount: String,
+    newAmount: Long,
+    transactions: Iterable<Transaction>,
+    transfers: Iterable<Transfer>,
+): BalanceCheckResult {
+    require(newAmount > 0L) { "Nominal harus lebih dari nol." }
+    return when (existing.kind) {
+        TransactionKind.EXPENSE -> {
+            if (newAccount == existing.account) {
+                val available = safeAdd(
+                    calculateAccountBalance(newAccount, transactions, transfers),
+                    existing.amount,
+                )
+                if (newAmount <= existing.amount || available >= newAmount) {
+                    BalanceCheckResult.Sufficient(
+                        availableBalance = available,
+                        remainingBalance = safeAdd(available, -newAmount),
+                    )
+                } else {
+                    BalanceCheckResult.Insufficient(
+                        availableBalance = available,
+                        requiredAmount = newAmount,
+                        shortfall = safeAdd(newAmount, -available),
+                    )
+                }
+            } else {
+                validateAccountDebit(newAccount, newAmount, transactions, transfers)
+            }
+        }
+        TransactionKind.INCOME -> {
+            if (newAccount == existing.account) {
+                val current = calculateAccountBalance(existing.account, transactions, transfers)
+                if (newAmount >= existing.amount) {
+                    val gain = safeAdd(newAmount, -existing.amount)
+                    BalanceCheckResult.Sufficient(
+                        availableBalance = current,
+                        remainingBalance = safeAdd(current, gain),
+                    )
+                } else {
+                    val reduction = safeAdd(existing.amount, -newAmount)
+                    if (current >= reduction) {
+                        BalanceCheckResult.Sufficient(
+                            availableBalance = current,
+                            remainingBalance = safeAdd(current, -reduction),
+                        )
+                    } else {
+                        BalanceCheckResult.Insufficient(
+                            availableBalance = current,
+                            requiredAmount = reduction,
+                            shortfall = safeAdd(reduction, -current),
+                        )
+                    }
+                }
+            } else {
+                val oldBalance = calculateAccountBalance(existing.account, transactions, transfers)
+                if (oldBalance >= existing.amount) {
+                    BalanceCheckResult.Sufficient(
+                        availableBalance = oldBalance,
+                        remainingBalance = safeAdd(oldBalance, -existing.amount),
+                    )
+                } else {
+                    BalanceCheckResult.Insufficient(
+                        availableBalance = oldBalance,
+                        requiredAmount = existing.amount,
+                        shortfall = safeAdd(existing.amount, -oldBalance),
+                    )
+                }
+            }
+        }
+    }
+}
+
 fun calculateDailySpend(
     date: String,
     transactions: Iterable<Transaction>,
