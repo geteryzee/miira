@@ -57,6 +57,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -112,6 +113,8 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import android.provider.Settings
+import android.view.HapticFeedbackConstants
+import androidx.compose.runtime.rememberUpdatedState
 import com.eryzee.ruviia.R
 import com.eryzee.ruviia.theme.RuviiaTheme
 import com.eryzee.ruviia.theme.ShadowLayer
@@ -121,6 +124,7 @@ import com.eryzee.ruviia.theme.currentShadows
 import kotlin.math.abs
 import kotlin.math.min
 import kotlin.math.sqrt
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
 enum class ButtonVariant {
@@ -141,12 +145,14 @@ enum class ButtonShape {
     Pill,
 }
 
-private data class ShadowSpec(
+internal val LocalFieldSurfaceRaised = staticCompositionLocalOf { false }
+
+internal data class ShadowSpec(
     val drop: List<ShadowLayer>,
     val inset: List<ShadowLayer>,
 )
 
-private fun shadowOf(layers: List<ShadowLayer>): ShadowSpec =
+internal fun shadowOf(layers: List<ShadowLayer>): ShadowSpec =
     ShadowSpec(
         drop = layers.filter { !it.inset },
         inset = layers.filter { it.inset },
@@ -322,13 +328,18 @@ fun Button(
             .semantics { if (!enabled) disabled() },
         contentAlignment = Alignment.Center,
     ) {
+        val hasStrokeBorder = borderColor != Color.Transparent && enabled && !focused
         Row(
             modifier = Modifier
                 .heightIn(min = controlHeight)
                 .dropShadow(animatedShadow.drop, buttonShape)
-                .insetShadow(animatedShadow.inset, buttonShape)
                 .clip(buttonShape)
                 .background(background)
+                .insetShadow(
+                    animatedShadow.inset,
+                    buttonShape,
+                    insetPadding = if (hasStrokeBorder) Tokens.Interaction.strokeHairline else Tokens.Spacing.zero,
+                )
                 .then(
                     if (focused && enabled)
                         Modifier.border(
@@ -446,14 +457,19 @@ fun Input(
         else -> Tokens.Typography.body
     }
 
+    val fieldBg = if (LocalFieldSurfaceRaised.current) c.fieldRaised else c.field
     Box(modifier = modifier) {
         Box(
             modifier = Modifier
                 .heightIn(min = inputHeight)
                 .dropShadow(shadowSpec.drop, inputShape)
-                .insetShadow(shadowSpec.inset, inputShape)
                 .clip(inputShape)
-                .background(c.field)
+                .background(fieldBg)
+                .insetShadow(
+                    shadowSpec.inset,
+                    inputShape,
+                    insetPadding = Tokens.Interaction.strokeHairline,
+                )
                 // CSS: border stays 1px; the focus ring is a 2px outline centred on the
                 // same edge (outline-offset: -1 * stroke-hairline), so the box does not grow.
                 .border(Tokens.Interaction.strokeHairline, borderColor, inputShape)
@@ -476,22 +492,6 @@ fun Input(
                 .padding(horizontal = innerPadding),
             contentAlignment = Alignment.Center,
         ) {
-            if (placeholder != null && value.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .fillMaxHeight()
-                        .padding(horizontal = innerPadding),
-                    contentAlignment = Alignment.CenterStart,
-                ) {
-                    CompositionLocalProvider(
-                        LocalTextStyle provides textEntry,
-                        LocalContentColor provides c.inkTertiary,
-                    ) {
-                        placeholder()
-                    }
-                }
-            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -520,7 +520,20 @@ fun Input(
                     textStyle = textEntry.merge(TextStyle(color = textColor)),
                     cursorBrush = SolidColor(c.accent),
                 ) { innerTextField ->
-                    innerTextField()
+                    Box(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        if (placeholder != null && value.isEmpty()) {
+                            CompositionLocalProvider(
+                                LocalTextStyle provides textEntry,
+                                LocalContentColor provides c.inkTertiary,
+                            ) {
+                                placeholder()
+                            }
+                        }
+                        innerTextField()
+                    }
                 }
                 trailing?.let {
                     Box(
@@ -668,21 +681,18 @@ fun <T> SegmentedControl(
     val scrollState = rememberScrollState()
     var viewportWidthPx by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
+    val view = LocalView.current
+    val snapMarginPx = with(density) { Tokens.Spacing.sm.toPx() }
+    val currentOptions by rememberUpdatedState(options)
+    val currentSelectedIndex by rememberUpdatedState(selectedIndex)
+    val currentOnValueChange by rememberUpdatedState(onValueChange)
     var dragging by remember { mutableStateOf(false) }
     var previewIndex by remember { mutableIntStateOf(-1) }
-    var dragStartCumulative by remember { mutableFloatStateOf(0f) }
-    var dragStartX by remember { mutableFloatStateOf(0f) }
-    var dragTotalX by remember { mutableFloatStateOf(0f) }
     val reduceMotion = rememberReduceMotion()
     val indicatorEasing = CubicBezierEasing(
         Tokens.Motion.standard.x1, Tokens.Motion.standard.y1,
         Tokens.Motion.standard.x2, Tokens.Motion.standard.y2,
     )
-    val indicatorAnimation = if (reduceMotion) {
-        tween<Float>(durationMillis = 0)
-    } else {
-        tween(durationMillis = Tokens.Motion.baseMillis, easing = indicatorEasing)
-    }
 
     fun leftOf(index: Int): Float {
         var x = 0f
@@ -692,9 +702,9 @@ fun <T> SegmentedControl(
         return x
     }
 
-    fun itemAt(contentX: Float): Int? {
-        if (options.isEmpty()) return null
-        val enabled = options.indices.filter { options[it].enabled }
+    fun itemAt(contentX: Float, currentPreview: Int): Int? {
+        if (currentOptions.isEmpty()) return null
+        val enabled = currentOptions.indices.filter { currentOptions[it].enabled }
         if (enabled.isEmpty()) return null
         val first = enabled.first()
         val last = enabled.last()
@@ -703,17 +713,17 @@ fun <T> SegmentedControl(
         for (i in enabled) {
             val left = leftOf(i)
             val w = itemWidths[i] ?: continue
-            val margin = if (i == previewIndex) 0f else min(8f, w / 3f)
+            val margin = if (i == currentPreview) 0f else min(snapMarginPx, w / 3f)
             if (contentX >= left + margin && contentX <= left + w - margin) return i
         }
-        return null
+        return if (currentPreview in enabled) currentPreview else null
     }
 
     fun scrollToItem(index: Int, animated: Boolean) {
-        if (!useScroll || index !in options.indices) return
+        if (!useScroll || index !in currentOptions.indices) return
         val left = leftOf(index)
         val w = itemWidths[index] ?: return
-        val last = options.lastIndex
+        val last = currentOptions.lastIndex
         val total = if (last >= 0) leftOf(last) + (itemWidths[last] ?: 0) else 0f
         val viewport = if (viewportWidthPx > 0) {
             (viewportWidthPx - with(density) { (trayPadding * 2).toPx() }).coerceAtLeast(1f)
@@ -723,7 +733,7 @@ fun <T> SegmentedControl(
         val target = (left + w / 2f - viewport / 2f)
             .coerceIn(0f, scrollState.maxValue.toFloat())
         val spec = if (animated && !reduceMotion) {
-            tween<Float>(durationMillis = 150)
+            tween<Float>(durationMillis = Tokens.Motion.fastMillis, easing = indicatorEasing)
         } else {
             tween<Float>(durationMillis = 0)
         }
@@ -736,19 +746,55 @@ fun <T> SegmentedControl(
         scrollToItem(selectedIndex, animated = true)
     }
 
-    val targetIndex = if (dragging) previewIndex else selectedIndex
+    val targetIndex = if (dragging && previewIndex >= 0) previewIndex else selectedIndex
+    val targetMeasuredWidth = if (targetIndex >= 0) itemWidths[targetIndex] ?: 0 else 0
     val targetLeft = if (targetIndex >= 0) leftOf(targetIndex) else 0f
-    val targetWidth = if (targetIndex >= 0) itemWidths[targetIndex] ?: 0 else 0
-    val indicatorLeft by animateFloatAsState(
-        targetValue = targetLeft,
-        animationSpec = if (dragging) tween<Float>(durationMillis = 0) else indicatorAnimation,
-        label = "segmentedIndicatorX",
-    )
-    val indicatorWidth by animateFloatAsState(
-        targetValue = targetWidth.toFloat(),
-        animationSpec = if (dragging) tween<Float>(durationMillis = 0) else indicatorAnimation,
-        label = "segmentedIndicatorW",
-    )
+    val targetRight = targetLeft + targetMeasuredWidth
+    val indicatorLeftAnim = remember { Animatable(0f) }
+    val indicatorRightAnim = remember { Animatable(0f) }
+    var hasPositioned by remember { mutableStateOf(false) }
+    var lastTargetLeft by remember { mutableFloatStateOf(0f) }
+
+    LaunchedEffect(targetIndex, targetLeft, targetRight, reduceMotion) {
+        if (targetIndex < 0) {
+            hasPositioned = false
+            return@LaunchedEffect
+        }
+        if (targetMeasuredWidth <= 0) return@LaunchedEffect
+        if (!hasPositioned || reduceMotion) {
+            indicatorLeftAnim.snapTo(targetLeft)
+            indicatorRightAnim.snapTo(targetRight)
+            lastTargetLeft = targetLeft
+            hasPositioned = true
+            return@LaunchedEffect
+        }
+        val forward = targetLeft > lastTargetLeft
+        val moved = targetLeft != lastTargetLeft
+        lastTargetLeft = targetLeft
+        val leadSpec = tween<Float>(
+            durationMillis = Tokens.Motion.baseMillis,
+            delayMillis = 0,
+            easing = indicatorEasing,
+        )
+        val trailSpec = tween<Float>(
+            durationMillis = Tokens.Motion.baseMillis,
+            delayMillis = if (moved) Tokens.Motion.stretchMillis else 0,
+            easing = indicatorEasing,
+        )
+        coroutineScope {
+            if (forward) {
+                launch { indicatorRightAnim.animateTo(targetRight, leadSpec) }
+                launch { indicatorLeftAnim.animateTo(targetLeft, trailSpec) }
+            } else {
+                launch { indicatorLeftAnim.animateTo(targetLeft, leadSpec) }
+                launch { indicatorRightAnim.animateTo(targetRight, trailSpec) }
+            }
+        }
+    }
+
+    val showIndicator = targetIndex >= 0 && targetMeasuredWidth > 0
+    val currentLeft = indicatorLeftAnim.value
+    val currentWidth = (indicatorRightAnim.value - currentLeft).coerceAtLeast(0f)
 
     Box(
         modifier = modifier
@@ -764,14 +810,19 @@ fun <T> SegmentedControl(
         val controlSpec = shadowOf(s.control)
         if (orientation == Orientation.Horizontal) {
             Box(
-                modifier = Modifier
-                    .then(if (fullWidth) Modifier.fillMaxWidth() else Modifier.wrapContentWidth())
-                    .height(trayHeight)
-                    .dropShadow(wellSpec.drop, trayShape)
-                    .insetShadow(wellSpec.inset, trayShape)
-                    .clip(trayShape)
-                    .background(c.sunken),
-            )
+                modifier = Modifier.matchParentSize(),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(trayHeight)
+                        .dropShadow(wellSpec.drop, trayShape)
+                        .clip(trayShape)
+                        .background(c.sunken)
+                        .insetShadow(wellSpec.inset, trayShape),
+                )
+            }
             Box(
                 modifier = Modifier
                     .then(if (fullWidth) Modifier.fillMaxWidth() else Modifier.wrapContentWidth())
@@ -785,29 +836,73 @@ fun <T> SegmentedControl(
                         .then(
                             if (useEqualSegments) Modifier.fillMaxWidth()
                             else Modifier.wrapContentWidth()
+                        )
+                        .then(
+                            if (!useScroll) {
+                                Modifier.pointerInput(useScroll) {
+                                    detectHorizontalDragGestures(
+                                        onDragStart = { start ->
+                                            previewIndex = if (currentSelectedIndex >= 0) {
+                                                currentSelectedIndex
+                                            } else {
+                                                itemAt(start.x, -1) ?: -1
+                                            }
+                                            dragging = true
+                                        },
+                                        onHorizontalDrag = { change, _ ->
+                                            change.consume()
+                                            val target = itemAt(change.position.x, previewIndex)
+                                                ?: previewIndex
+                                            if (target != previewIndex && target >= 0) {
+                                                previewIndex = target
+                                                view.performHapticFeedback(
+                                                    HapticFeedbackConstants.CLOCK_TICK,
+                                                )
+                                            }
+                                        },
+                                        onDragEnd = {
+                                            val target = previewIndex
+                                            dragging = false
+                                            previewIndex = -1
+                                            if (target in currentOptions.indices &&
+                                                currentOptions[target].enabled &&
+                                                target != currentSelectedIndex
+                                            ) {
+                                                currentOnValueChange(currentOptions[target].value)
+                                            }
+                                        },
+                                        onDragCancel = {
+                                            dragging = false
+                                            previewIndex = -1
+                                        },
+                                    )
+                                }
+                            } else {
+                                Modifier
+                            }
                         ),
                 ) {
                     Box(
                         modifier = Modifier
                             .graphicsLayer {
-                                translationX = indicatorLeft
+                                translationX = currentLeft
                                 translationY = touchPaddingY
                             }
                             .size(
-                                width = with(density) { indicatorWidth.toDp() },
+                                width = with(density) { currentWidth.toDp() },
                                 height = itemVisualHeight,
                             )
+                            .then(
+                                if (showIndicator) Modifier.dropShadow(controlSpec.drop, trayShape)
+                                else Modifier
+                            )
                             .clip(trayShape)
-                            .then(
-                                if (selectedIndex >= 0) Modifier.dropShadow(controlSpec.drop, trayShape)
-                                else Modifier
-                            )
-                            .then(
-                                if (selectedIndex >= 0) Modifier.insetShadow(controlSpec.inset, trayShape)
-                                else Modifier
-                            )
                             .background(
-                                if (selectedIndex >= 0) c.raised else Color.Transparent
+                                if (showIndicator) c.raised else Color.Transparent
+                            )
+                            .then(
+                                if (showIndicator) Modifier.insetShadow(controlSpec.inset, trayShape)
+                                else Modifier
                             ),
                     )
                             Row(
@@ -822,12 +917,17 @@ fun <T> SegmentedControl(
                             ) {
                                 options.forEachIndexed { index, option ->
                                     val selected = option.value == value
+                                    val visuallySelected = if (dragging && previewIndex >= 0) {
+                                        index == previewIndex
+                                    } else {
+                                        selected
+                                    }
                                     val itemInteraction = remember(option.value) { MutableInteractionSource() }
                                     val itemPressed by itemInteraction.collectIsPressedAsState()
                                     val itemHovered by itemInteraction.collectIsHoveredAsState()
                                     val labelTarget = when {
                                         !option.enabled -> c.inkDisabled
-                                        selected -> c.inkPrimary
+                                        visuallySelected -> c.inkPrimary
                                         itemPressed || itemHovered -> c.inkPrimary
                                         else -> c.inkSecondary
                                     }
@@ -850,41 +950,48 @@ fun <T> SegmentedControl(
                                             .height(touchHeight)
                                             .onGloballyPositioned { itemWidths[index] = it.size.width }
                                             .hoverable(itemInteraction)
-                                            .pointerInput(option.value) {
-                                                detectHorizontalDragGestures(
-                                                    onDragStart = { start ->
-                                                        dragStartCumulative = leftOf(index)
-                                                        dragStartX = start.x
-                                                        dragTotalX = 0f
-                                                        previewIndex = index
-                                                        dragging = true
-                                                    },
-                                                    onHorizontalDrag = { _, dragAmount ->
-                                                        dragTotalX += dragAmount
-                                                        val contentX =
-                                                            dragStartCumulative + dragStartX + dragTotalX
-                                                        val target = itemAt(contentX) ?: previewIndex
-                                                        if (target != previewIndex) previewIndex = target
-                                                        if (previewIndex >= 0) {
-                                                            scrollToItem(previewIndex, animated = false)
-                                                        }
-                                                    },
-                                                    onDragEnd = {
-                                                        val contentX =
-                                                            dragStartCumulative + dragStartX + dragTotalX
-                                                        val target = itemAt(contentX) ?: previewIndex
-                                                        if (target >= 0 && target < options.size) {
-                                                            onValueChange(options[target].value)
-                                                        }
-                                                        previewIndex = -1
-                                                        dragging = false
-                                                    },
-                                                    onDragCancel = {
-                                                        previewIndex = -1
-                                                        dragging = false
-                                                    },
-                                                )
-                                            }
+                                            .then(
+                                                if (useScroll && selected) {
+                                                    Modifier.pointerInput(index, option.value) {
+                                                        detectHorizontalDragGestures(
+                                                            onDragStart = {
+                                                                previewIndex = index
+                                                                dragging = true
+                                                            },
+                                                            onHorizontalDrag = { change, _ ->
+                                                                change.consume()
+                                                                val contentX = leftOf(index) + change.position.x
+                                                                val target = itemAt(contentX, previewIndex)
+                                                                    ?: previewIndex
+                                                                if (target != previewIndex && target >= 0) {
+                                                                    previewIndex = target
+                                                                    view.performHapticFeedback(
+                                                                        HapticFeedbackConstants.CLOCK_TICK,
+                                                                    )
+                                                                    scrollToItem(target, animated = true)
+                                                                }
+                                                            },
+                                                            onDragEnd = {
+                                                                val target = previewIndex
+                                                                dragging = false
+                                                                previewIndex = -1
+                                                                if (target in currentOptions.indices &&
+                                                                    currentOptions[target].enabled &&
+                                                                    target != currentSelectedIndex
+                                                                ) {
+                                                                    currentOnValueChange(currentOptions[target].value)
+                                                                }
+                                                            },
+                                                            onDragCancel = {
+                                                                dragging = false
+                                                                previewIndex = -1
+                                                            },
+                                                        )
+                                                    }
+                                                } else {
+                                                    Modifier
+                                                }
+                                            )
                                             .selectable(
                                                 selected = selected,
                                                 enabled = option.enabled,
@@ -942,7 +1049,7 @@ fun <T> SegmentedControl(
                                                     // CSS: .count { font: var(--text-number-caption) }
                                                     style = Tokens.Typography.numberCaption.merge(
                                                         TextStyle(
-                                                            color = if (selected) c.inkSecondary else c.inkTertiary,
+                                                            color = if (visuallySelected) c.inkSecondary else c.inkTertiary,
                                                         ),
                                                     ),
                                                 )
@@ -950,7 +1057,7 @@ fun <T> SegmentedControl(
                                         }
                                     }
                                 }
-                                                        }
+                            }
                 }
             }
         } else {
@@ -958,22 +1065,22 @@ fun <T> SegmentedControl(
                 modifier = Modifier
                     .widthIn(min = controlHeight)
                     .dropShadow(wellSpec.drop, trayShape)
-                    .insetShadow(wellSpec.inset, trayShape)
                     .clip(trayShape)
                     .background(c.sunken)
-                    .padding(Tokens.Spacing.xs),
-                verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(Tokens.Spacing.xs),
+                    .insetShadow(wellSpec.inset, trayShape)
+                    .padding(trayPadding),
+                verticalArrangement = Arrangement.spacedBy(itemGap),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 options.forEachIndexed { index, option ->
                     val selected = option.value == value
                     Box(
                         modifier = Modifier
-                            .size(controlHeight - 4.dp)
+                            .size(itemVisualHeight)
                             .then(if (selected) Modifier.dropShadow(controlSpec.drop, itemShape) else Modifier)
-                            .then(if (selected) Modifier.insetShadow(controlSpec.inset, itemShape) else Modifier)
                             .clip(itemShape)
                             .background(if (selected) c.raised else Color.Transparent)
+                            .then(if (selected) Modifier.insetShadow(controlSpec.inset, itemShape) else Modifier)
                             .selectable(
                                 selected = selected,
                                 enabled = option.enabled,
@@ -1011,7 +1118,7 @@ fun <T> SegmentedControl(
 }
 
 @Composable
-private fun rememberReduceMotion(): Boolean {
+internal fun rememberReduceMotion(): Boolean {
     val context = LocalContext.current
     return remember(context) {
         val resolver = context.contentResolver
@@ -1099,15 +1206,21 @@ fun <T> Select(
             val interaction = remember { MutableInteractionSource() }
             val focused by interaction.collectIsFocusedAsState()
             val showFocusRing = !disabled && (focused || expanded)
+            val triggerShadow = if (!disabled) shadowOf(s.well) else shadowOf(emptyList())
+            val fieldBg = if (LocalFieldSurfaceRaised.current) c.fieldRaised else c.field
 
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = Tokens.Interaction.controlMd)
-                    .dropShadow(shadowOf(s.well).drop, shape)
-                    .insetShadow(shadowOf(s.well).inset, shape)
+                    .dropShadow(triggerShadow.drop, shape)
                     .clip(shape)
-                    .background(c.field)
+                    .background(fieldBg)
+                    .insetShadow(
+                        triggerShadow.inset,
+                        shape,
+                        insetPadding = Tokens.Interaction.strokeHairline,
+                    )
                     .border(
                         if (showFocusRing) Tokens.Interaction.focusWidth else Tokens.Interaction.strokeHairline,
                         when {
@@ -1214,9 +1327,9 @@ fun <T> Select(
                                 .width(width)
                                 .heightIn(max = Tokens.Interaction.menuMaxHeight)
                                 .dropShadow(overlayDrop, RoundedCornerShape(Tokens.Radius.lg))
-                                .insetShadow(shadowOf(s.overlay).inset, RoundedCornerShape(Tokens.Radius.lg))
                                 .clip(RoundedCornerShape(Tokens.Radius.lg))
                                 .background(c.raised)
+                                .insetShadow(shadowOf(s.overlay).inset, RoundedCornerShape(Tokens.Radius.lg))
                                 .padding(Tokens.Spacing.xs)
                                 .verticalScroll(rememberScrollState()),
                         ) {
@@ -1446,7 +1559,11 @@ fun TriStateCheckbox(
                 .dropShadow(shadowSpec.drop, boxShape)
                 .clip(boxShape)
                 .background(boxColor, boxShape)
-                .insetShadow(shadowSpec.inset, boxShape)
+                .insetShadow(
+                    shadowSpec.inset,
+                    boxShape,
+                    insetPadding = Tokens.Interaction.strokeHairline,
+                )
                 .border(Tokens.Interaction.strokeHairline, borderColor, boxShape),
         ) {
             val markPx = Tokens.Interaction.checkboxMark.toPx()
@@ -1627,7 +1744,11 @@ fun Switch(
                 .dropShadow(trackShadow.drop, trackShape)
                 .clip(trackShape)
                 .background(trackColor, trackShape)
-                .insetShadow(trackShadow.inset, trackShape)
+                .insetShadow(
+                    trackShadow.inset,
+                    trackShape,
+                    insetPadding = Tokens.Interaction.strokeHairline,
+                )
                 .border(Tokens.Interaction.strokeHairline, trackBorderColor, trackShape)
                 .padding(Tokens.Interaction.strokeHairline),
             contentAlignment = Alignment.CenterStart,
@@ -1782,15 +1903,17 @@ private fun DialogModalOverlay(
                 .pointerInput(Unit) { detectTapGestures {} },
             contentAlignment = Alignment.TopCenter,
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-            ) {
-                title?.invoke()
-                description?.invoke()
-                children?.invoke()
-                footer?.invoke()
+            CompositionLocalProvider(LocalFieldSurfaceRaised provides true) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    title?.invoke()
+                    description?.invoke()
+                    children?.invoke()
+                    footer?.invoke()
+                }
             }
         }
     }
