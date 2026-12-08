@@ -1,6 +1,6 @@
 # Pemetaan dan status paritas UI M2.5
 
-Status: **M2.5a pemetaan, M2.5b token/aset, dan M2.5c komponen inti selesai; M2.5d–f belum**
+Status: **M2.5a–M2.5f selesai (cakupan ponsel); dukungan layar lebar/tablet dan `DockedSheet` ditunda dengan persetujuan pengelola**
 Tanggal: 2026-12-08
 
 Audit membandingkan UI Android ruviia pada branch `feat/m2.5-android-ui` dengan komponen dan stories di repo lokal `sphyx-studio-ui`. Repo referensi hanya dibaca, tidak diubah. Tujuannya memetakan bentuk, state, perilaku, dan gap untuk tahap M2.5b–M2.5f.
@@ -70,18 +70,31 @@ Seluruh komponen inti M2.5c telah di-port 1:1 ke [`RuviiaComponents.kt`](../andr
 
 | Komponen | Cakupan M2.5c | `@Preview` | Status paritas & catatan |
 |---|---|---|---|
-| `Button` | Varian, ukuran, `:disabled`, `fullWidth`, focus ring | 16 | Terpasang; urutan `.insetShadow` sebelum `.background` perlu dibalik agar kedalaman tampak |
-| `Input` / `TextField` | Single/multiline, placeholder, `:disabled`, error/focus ring | 22 | Terpasang; sama seperti `Button` pada urutan `.insetShadow` |
-| `SegmentedControl` | Tray pill, tap + swipe/drag, scroll horizontal | 10 | Terpasang; tray `fullWidth = false` kolaps lebar 0, butuh volume/stretch `90ms` & feel scrub lebih mulus |
-| `Select` | Menu popup `menuSideOffset` 6dp, focus ring, Iconoir `Chevron`/`CheckIcon` | 12 | Terpasang; perlu kedalaman `insetShadow` di trigger & menu |
-| `Checkbox` / `TriStateCheckbox` | Target 48dp, box 18dp, `indeterminate`, `:disabled`, focus ring | 12 | Terpasang & terverifikasi di A515F (Atur) |
-| `Switch` | Track 36×20dp, target 48dp, stretch thumb `200ms` + delay `90ms` | 8 | Terpasang; belum ada call site di layar aplikasi saat ini |
-| `Dialog` / `DialogContent` / `ConfirmDialog` | `PlatformDialog` (`usePlatformDefaultWidth = false`, dim 0), head/body/foot hairline, fokus Cancel | 10 | Terpasang & terverifikasi (Issue #1 selesai); tombol aksi dialog & `fieldRaised` dirapikan saat relayout |
+| `Button` | Varian, ukuran, `:disabled`, `fullWidth`, focus ring | 16 | Selesai (`146198b`); urutan modifier `.insetShadow` dan `clip` selaras |
+| `Input` / `TextField` | Single/multiline, placeholder, `:disabled`, error/focus ring | 22 | Selesai (`146198b`, `7430375`); placeholder dalam `decorationBox`, `LocalFieldSurfaceRaised`, dan semantik `contentDescription`/`error` |
+| `SegmentedControl` | Tray pill, tap + swipe/drag, scroll horizontal | 10 | Selesai (`146198b`); tray `fullWidth = false` diukur lewat `matchParentSize()`, stretch `90ms`, haptic scrub |
+| `Select` | Menu popup `menuSideOffset` 6dp, focus ring, Iconoir `Chevron`/`CheckIcon` | 12 | Selesai (`146198b`); `insetShadow` trigger/menu selaras + `testTag` opsi |
+| `Checkbox` / `TriStateCheckbox` | Target 48dp, box 18dp, `indeterminate`, `:disabled`, focus ring | 12 | Selesai & terverifikasi di A515F (Atur) |
+| `Switch` | Track 36×20dp, target 48dp, stretch thumb `200ms` + delay `90ms` | 8 | Selesai; tersedia sebagai komponen inti |
+| `Dialog` / `DialogContent` / `ConfirmDialog` | `PlatformDialog` (`usePlatformDefaultWidth = false`, dim 0), head/body/foot hairline, fokus Cancel | 10 | Selesai (`146198b`, `7430375`); `LocalFieldSurfaceRaised` pada form dialog dan tombol aksi konsisten |
 
-### Catatan polesan & temuan Sesi 5c (untuk eksekusi sebelum M2.5f)
+### Penyelesaian M2.5d–M2.5f & pengecualian disetujui
 
-- **Polesan komponen**: balik urutan modifier `.insetShadow(...)` sesudah `.background(...)`, tambah blur/sudut pada `insetShadow`, perbaiki `SegmentedControl` `fullWidth = false` agar tray `sunken` tidak kolaps (sibling `Box` kosong), serta selaraskan stretch `left`/`right` (`90ms`) dan feel scrub pill.
-- **Relayout layar (M2.5d/e)**: ganti `NavigationBar` (6 tab) ke `BottomNav` dengan tepat 5 item (4 menu layar: Beranda, Pemasukan, Riwayat, Dompet + 1 tombol Lainnya/More untuk layar lain seperti Bensin dan Atur), rapikan tombol `Ubah`/`Hapus` Riwayat, rapikan aksi Dompet (`Jadikan default`/`Ubah`/`Hapus`), pakai `SegmentedControl` untuk kebijakan carry sisa/kelebihan di layar Atur, susun daftar `Kategori dan kata kunci` Atur mengikuti `organisms/InboxList`, tambahkan `Island`/`GroupedList`/`StatTile`/`EmptyState`, hindari label ganda `AccountDropdown`, dan pakai `fieldRaised` pada input dialog.
+- **M2.5d (shell, navigasi, sheet, toast):** komponen shell di-port ke [`RuviiaShellComponents.kt`](../android/src/main/kotlin/com/eryzee/ruviia/ui/RuviiaShellComponents.kt) (`BottomNav` tepat 5 slot: Beranda, Pemasukan, Riwayat, Dompet + `Lainnya`, `Sheet`, `NavItem`, `Island`, `GroupedList`, `ListRow`, `PageHeader`, `Spinner`, `ToastBanner` dengan aksi `Urungkan`). [`RuviiaApp.kt`](../android/src/main/kotlin/com/eryzee/ruviia/ui/RuviiaApp.kt) meninggalkan `Scaffold`/`NavigationBar` Material 3.
+- **M2.5e (relayout layar):** [`LedgerScreens.kt`](../android/src/main/kotlin/com/eryzee/ruviia/ui/LedgerScreens.kt) dimigrasikan penuh ke komponen Sphyx (`StatTile`, `EmptyState`, `InboxList`, `SegmentedControl` carry, aksi Dompet/Riwayat rapi, `LocalFieldSurfaceRaised` di dialog/sheet, tanpa `OutlinedCard`/`MaterialTheme`).
+- **M2.5f (verifikasi & gate M3):**
+  - `node design/generator/generate.mjs --check` sinkron (`Tokens.kt` & `tokens.css`).
+  - Audit [`UI-PORTING.md` §5.3](./UI-PORTING.md#L60): `0` impor Material3 terlarang dan `0` warna hex literal di `ui/`.
+  - `:core:allTests`, `pnpm --dir web exec tsc --noEmit`, dan `pnpm --dir web build` lulus.
+  - `./gradlew :android:connectedDebugAndroidTest` di `SM-A515F` (Android 13): `20` tes lulus (`0` failure, `0` skipped; `OfflineFlowsTest` 13 tes termasuk `readyHomeToQuickSaveMeetsTwoSecondTarget`, `RuviiaComponentsTest` 7 tes).
+  - Audit visual + XML `font_scale 1.5` di `SM-A515F`: target sentuh interaktif `>= 48dp` (`126px`), tanpa overlap teks; `privacy-check` P1–P7 **Lulus**.
+
+#### Tabel pengecualian disetujui (`docs/UI-PORTING.md` §4)
+
+| Komponen / area referensi | Status di M2.5 Android | Alasan & persetujuan |
+|---|---|---|
+| `CmsShell` + `Sidebar` / rail tablet (layar lebar) | Ditunda | Disetujui pengelola (2026-12-08) agar Android fase M2.5 berfokus pada ponsel (`BottomNav` 4 tujuan utama + `Lainnya` → `Sheet`); dukungan layar lebar dikerjakan pada milestone lanjutan. |
+| `DockedSheet` (non-modal sheet) | Ditunda | Disetujui pengelola (2026-12-08) karena belum ada alur M2.5 yang membutuhkan sheet non-modal; seluruh dialog dan panel tambahan memakai `Dialog` dan modal `Sheet`. |
 
 ## Matriks state dan interaksi referensi
 
@@ -137,6 +150,6 @@ Baseline Android yang dibandingkan:
 ## Keputusan untuk tahap berikut
 
 1. **5b selesai:** token, generator, font lokal, lisensi, dan kontras dicatat di atas.
-2. **5c selesai:** komponen inti di-port ke `RuviiaComponents.kt` + shadow per lapis di `RuviiaShadow.kt`; polesan `insetShadow` & `SegmentedControl` dituntaskan sebelum gate M2.5f.
-3. **5d–5e:** petakan alur yang memakai modal vs docked sheet, lalu migrasikan layar dan hubungkan feedback tanpa mengubah logika/data.
-4. **5f:** bandingkan screenshot dan uji state, semantik, target sentuh, font besar, serta batas input→simpan.
+2. **5c selesai:** komponen inti di-port ke `RuviiaComponents.kt` + shadow per lapis di `RuviiaShadow.kt`, dan polesan `insetShadow`, `SegmentedControl`, serta `LocalFieldSurfaceRaised` selesai.
+3. **5d–5e selesai:** shell, `BottomNav` 5 slot, modal `Sheet`, `ToastBanner` + `Urungkan`, `InboxList`, serta relayout 6 layar di-port ke komponen Sphyx; dukungan tablet/`CmsShell` dan `DockedSheet` ditunda dengan persetujuan pengelola.
+4. **5f selesai (siap gate M3):** 20 tes instrumentasi Android di `SM-A515F`, audit `font_scale 1.5`, `:core:allTests`, `web` build/tsc, `generate.mjs --check`, audit Material3, dan `privacy-check` P1–P7 lulus.
