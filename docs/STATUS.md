@@ -14,7 +14,7 @@
 | M1 Core | Selesai | Parser, perhitungan, event/HLC, JSONL, merge deterministik; test JVM/JS lulus |
 | M2 Android offline | Selesai | Pemilik memverifikasi M2 selesai |
 | M2.5 Penyempurnaan UI Android | Selesai | Tahap 5a–5f selesai (cakupan ponsel); 20 tes instrumentasi di SM-A515F, `font_scale 1.5`, `:core:allTests`, `web` build/tsc, `generate.mjs --check`, audit Material3 0 temuan, dan `privacy-check` P1–P7 lulus. Layar lebar/tablet (`CmsShell`/`Sidebar`) & `DockedSheet` ditunda (`docs/UI-PARITY-M2.5.md`) |
-| M3 Rilis pribadi | Belum mulai | |
+| M3 Rilis pribadi | Selesai | Pipeline CI `.github/workflows/release.yml`, signing aman di `android/build.gradle.kts`, `CHANGELOG.md`, `docs/RELEASING.md`; rilis `v0.1.0` (`versionCode` `10099`) terbit di GitHub Releases dengan `ruviia-v0.1.0.apk`, `web-ui-v0.1.0.zip`, dan `checksums.txt`, serta terverifikasi `sha256sum` + `apksigner` v2 |
 | Pakai sendiri ≥ 2 minggu | Belum mulai | |
 | M4–M12 | Belum mulai | |
 
@@ -26,7 +26,7 @@
 | Q2 | Lisensi | Diputuskan | **Apache-2.0** untuk seluruh repo (ADR-013) |
 | Q3 | Mesin OCR Android | Terbuka (sebelum M7) | |
 | Q4 | Syarat layanan Drive API | Terbuka (sebelum M4) | |
-| Q5 | Pendaftaran Android Developer Console | Terbuka (sebelum M3) | Eryzee akan mendaftar |
+| Q5 | Pendaftaran Android Developer Console | Diputuskan | Akun Android Developer Console terverifikasi; package `com.eryzee.ruviia` dan sidik jari SHA-256 kunci rilis terdaftar & Verified (2026-12-08) |
 | Q6 | Cara login Google di web | Terbuka (saat M5) | |
 
 ## Tugas manual Eryzee
@@ -34,9 +34,9 @@
 - [x] Putuskan nama proyek & package name (Q1) — `ruviia` / `com.eryzee.ruviia` (ADR-015)
 - [x] Repo GitHub di-rename ke `geteryzee/ruviia` (public)
 - [x] Cek nama "ruviia" di pangkalan data merek DJKI
-- [ ] Buat keystore rilis + cadangan offline (sebelum M3)
-- [ ] Isi GitHub Actions secrets (sebelum M3)
-- [ ] Verifikasi di Android Developer Console + daftarkan package (sebelum M3)
+- [x] Buat keystore rilis + cadangan offline (sebelum M3)
+- [x] Isi GitHub Actions secrets (sebelum M3)
+- [x] Verifikasi di Android Developer Console + daftarkan package (sebelum M3)
 - [ ] Project Google Cloud + OAuth client Android (sebelum M4)
 - [ ] OAuth client Web untuk domain (sebelum M5)
 
@@ -46,6 +46,7 @@
 
 ## Log perubahan status
 
+- 2026-12-08: M3 selesai: pipeline rilis CI (`release.yml`, PR #6/#7) dan rilis perdana `v0.1.0` terbit di GitHub Releases (`ruviia-v0.1.0.apk`, `web-ui-v0.1.0.zip`, `checksums.txt`) dengan `sha256sum -c` & `apksigner verify` v2 lulus (`SHA-256` kunci rilis permanen `1389c121...084c`); pendaftaran Android Developer Console untuk `com.eryzee.ruviia` (Q5) terdaftar dan terverifikasi.
 - 2026-12-08: M2.5 selesai (`5a–5f`) di `feat/m2.5-android-ui` untuk cakupan ponsel: `RuviiaShellComponents.kt` (`BottomNav` 5 slot, modal `Sheet`, `ToastBanner` dengan aksi `Urungkan`, `Island`/`GroupedList`/`StatTile`/`EmptyState`/`InboxList`), relayout 6 layar di `LedgerScreens.kt` tanpa komponen visual Material 3, perbaikan semantik & `RuviiaComponentsTest.kt`. Verifikasi: `./gradlew :android:connectedDebugAndroidTest` (`20` tes lulus di `SM-A515F - 13`), audit XML `font_scale 1.5`, `:core:allTests`, `web` build/tsc, `generate.mjs --check`, audit Material 3 (`0` temuan), dan `privacy-check` P1–P7 **Lulus**. Layar lebar/tablet (`CmsShell`/`Sidebar`) dan `DockedSheet` ditunda atas persetujuan pengelola (dicatat di `docs/UI-PARITY-M2.5.md`).
 - 2026-12-08: M2.5c komponen inti selesai (`Button`, `Input`/`TextField`, `SegmentedControl`, `Select`, `Checkbox`, `Switch`, `Dialog`/`ConfirmDialog`, 90 `@Preview`, shadow per lapis, verifikasi A515F 5a–5c). Sisa M2.5d/e/f dan catatan polesan komponen/layar tercatat di `docs/UI-PARITY-M2.5.md`.
 - 2026-12-07: Cakupan M2.5 diperluas sebagai gate sebelum M3. Acuan shell `CmsShell`; ponsel memakai Beranda, Pemasukan, Riwayat, Dompet + `More`; kedua pola bottom sheet dan toast in-app untuk mutasi data lokal masuk sub-roadmap. M2.5 dibuka kembali; belum ada perubahan kode.
