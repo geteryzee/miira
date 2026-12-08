@@ -13,6 +13,7 @@ catatan lain, ikuti dokumen di sini dan laporkan konfliknya.
 - `ROADMAP.md` — milestone M0–M12.
 - `UI-PARITY-M2.5.md` — pemetaan referensi komponen Sphyx Studio untuk penyempurnaan UI Android M2.5.
 - `DISTRIBUTION.md` — rilis, tanda tangan APK, build sendiri.
+- `RELEASING.md` — panduan langkah manual pengelola untuk menerbitkan rilis.
 - `STATUS.md` — status milestone, pertanyaan terbuka, tugas manual.
 
 ## Batasan
