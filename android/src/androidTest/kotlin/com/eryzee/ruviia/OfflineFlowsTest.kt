@@ -445,6 +445,52 @@ class OfflineFlowsTest {
         scenario = ActivityScenario.launch(MainActivity::class.java)
     }
 
+    @Test
+    fun historyShowsIndonesianDateHeaderAndTime() {
+        waitForEnabledNode("Catat pengeluaran")
+        composeRule.onNodeWithContentDescription("Catat pengeluaran").performTextInput("bakso 15rb")
+        composeRule.waitForIdle()
+        waitForEnabledNode("Simpan")
+        composeRule.onNodeWithText("Simpan").performClick()
+        composeRule.waitUntil(timeoutMillis = 2_000L) {
+            composeRule.onAllNodesWithText("bakso").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        composeRule.onNodeWithText("Riwayat").performClick()
+        composeRule.waitUntil(timeoutMillis = 2_000L) {
+            composeRule.onAllNodesWithText("Hari ini •", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.waitUntil(timeoutMillis = 2_000L) {
+            composeRule.onAllNodesWithText("makan • tunai • ", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    @Test
+    fun walletShowsCombinedTotalBalanceAcrossAccounts() {
+        scenario.close()
+        val repository = OfflineLedgerRepository(InstrumentationRegistry.getInstrumentation().targetContext)
+        try {
+            repository.upsertAccount(
+                AccountDefinition("gopay-wallet", "GoPay", AccountKind.EWALLET, listOf("gopay")),
+            )
+            repository.addIncome(150_000L, "gopay-wallet", "Saldo awal gopay")
+            repository.addIncome(50_000L, "tunai", "Saldo awal tunai")
+        } finally {
+            repository.close()
+        }
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+
+        composeRule.waitUntil(timeoutMillis = 2_000L) {
+            composeRule.onAllNodesWithText("Dompet").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("Dompet").performClick()
+        composeRule.waitUntil(timeoutMillis = 2_000L) {
+            composeRule.onAllNodesWithText("Total saldo gabungan").fetchSemanticsNodes().isNotEmpty() &&
+                composeRule.onAllNodesWithText("Rp 200.000").fetchSemanticsNodes().isNotEmpty() &&
+                composeRule.onAllNodesWithText("Gabungan 2 akun").fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
     private fun scrollWalletToBottom() {
         composeRule.onNodeWithTag("wallet_screen_list")
             .performScrollToNode(hasText("Catat selisih tunai"))

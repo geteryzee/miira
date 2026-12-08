@@ -49,6 +49,7 @@ import com.eryzee.ruviia.core.TransactionChange
 import com.eryzee.ruviia.core.TransactionKind
 import com.eryzee.ruviia.core.calculateAccountBalance
 import com.eryzee.ruviia.core.calculateFuelEfficiencyMilliKmPerLiter
+import com.eryzee.ruviia.core.calculateTotalBalance
 import com.eryzee.ruviia.core.estimateLitersMilli
 import com.eryzee.ruviia.data.LedgerSnapshot
 import com.eryzee.ruviia.theme.RuviiaTheme
@@ -58,6 +59,8 @@ import java.text.NumberFormat
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.OffsetDateTime
+import java.time.format.DateTimeFormatter
+import java.time.format.DateTimeParseException
 import java.time.temporal.TemporalAdjusters
 import java.util.Locale
 
@@ -290,6 +293,7 @@ internal fun HomeScreen(
                             TransactionSummary(
                                 transaction = transaction,
                                 modifier = Modifier.padding(Tokens.Spacing.md),
+                                timeLabel = formatTransactionDateTime(transaction.occurredAt),
                             )
                         }
                     }
@@ -339,7 +343,7 @@ internal fun HistoryScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = date,
+                            text = formatHistoryDayHeader(date),
                             style = Tokens.Typography.label.merge(TextStyle(color = c.inkSecondary)),
                         )
                         Text(
@@ -531,7 +535,10 @@ private fun TransactionRow(
             .padding(Tokens.Spacing.md),
         verticalArrangement = Arrangement.spacedBy(Tokens.Spacing.sm),
     ) {
-        TransactionSummary(transaction)
+        TransactionSummary(
+            transaction = transaction,
+            timeLabel = formatTransactionTime(transaction.occurredAt),
+        )
         HorizontalHairline()
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -670,6 +677,11 @@ internal fun WalletScreen(
     var transferAmountError by remember { mutableStateOf(false) }
     var recountError by remember { mutableStateOf(false) }
     val cashBalance = calculateAccountBalance("tunai", state.transactions.values, state.transfers.values)
+    val totalBalance = calculateTotalBalance(
+        accounts.map(AccountDefinition::id),
+        state.transactions.values,
+        state.transfers.values,
+    )
     val destinationAccounts = transferAccounts.filter { it.id != from }
 
     LazyColumn(
@@ -690,6 +702,15 @@ internal fun WalletScreen(
                         Text(stringResource(R.string.add_account))
                     }
                 },
+            )
+        }
+        item {
+            StatTile(
+                label = stringResource(R.string.wallet_total_balance),
+                value = formatCurrency(totalBalance),
+                caption = stringResource(R.string.wallet_accounts_count, accounts.size),
+                accentValue = true,
+                largeValue = true,
             )
         }
         item {
@@ -1501,6 +1522,7 @@ internal fun SettingsScreen(
 private fun TransactionSummary(
     transaction: Transaction,
     modifier: Modifier = Modifier,
+    timeLabel: String? = null,
 ) {
     val c = currentColors()
     val category = if (transaction.kind == TransactionKind.INCOME) {
@@ -1513,6 +1535,11 @@ private fun TransactionSummary(
         stringResource(R.string.income_amount_positive, formattedAmount)
     } else {
         formattedAmount
+    }
+    val metadataText = if (timeLabel != null) {
+        stringResource(R.string.transaction_metadata_with_time, category, transaction.account, timeLabel)
+    } else {
+        stringResource(R.string.transaction_metadata, category, transaction.account)
     }
     Row(
         modifier = modifier.fillMaxWidth(),
@@ -1528,7 +1555,7 @@ private fun TransactionSummary(
                 style = Tokens.Typography.bodyStrong.merge(TextStyle(color = c.inkPrimary)),
             )
             Text(
-                text = stringResource(R.string.transaction_metadata, category, transaction.account),
+                text = metadataText,
                 style = Tokens.Typography.caption.merge(TextStyle(color = c.inkTertiary)),
             )
         }
@@ -1607,12 +1634,80 @@ private fun formatMilli(value: Long): String {
     return stringResource(R.string.decimal_format, whole, fraction)
 }
 
+@Composable
+private fun formatHistoryDayHeader(
+    isoDate: String,
+    todayDate: LocalDate = today(),
+): String {
+    val parsed = isoDate.toLocalDateOrNull() ?: return isoDate
+    val formatted = parsed.format(historyDateFormatter)
+    return when (parsed) {
+        todayDate -> stringResource(R.string.date_today, formatted)
+        todayDate.minusDays(1) -> stringResource(R.string.date_yesterday, formatted)
+        else -> formatted
+    }
+}
+
+private fun formatTransactionTime(occurredAt: String): String? =
+    try {
+        OffsetDateTime.parse(occurredAt).format(transactionTimeFormatter)
+    } catch (_: DateTimeParseException) {
+        null
+    }
+
+private fun formatTransactionDateTime(occurredAt: String): String? =
+    try {
+        OffsetDateTime.parse(occurredAt).format(transactionDateTimeFormatter)
+    } catch (_: DateTimeParseException) {
+        null
+    }
+
+private val indonesianLocale: Locale = Locale.forLanguageTag("id-ID")
+private val historyDateFormatter: DateTimeFormatter =
+    DateTimeFormatter.ofPattern("EEE, d MMM yyyy", indonesianLocale)
+private val transactionTimeFormatter: DateTimeFormatter =
+    DateTimeFormatter.ofPattern("HH:mm", indonesianLocale)
+private val transactionDateTimeFormatter: DateTimeFormatter =
+    DateTimeFormatter.ofPattern("d MMM, HH:mm", indonesianLocale)
+
 private fun String.toInstantOrThrow() =
     OffsetDateTime.parse(this).toInstant()
 
 private fun previewState() = MergedState(
     settings = mapOf("allowance.daily" to SettingValue.Amount(2_000_000L)),
 )
+
+private fun historyPreviewState(): MergedState {
+    val current = today()
+    val yesterday = current.minusDays(1)
+    return MergedState(
+        transactions = linkedMapOf(
+            "tx-1" to Transaction(
+                id = "tx-1",
+                amount = 15_000L,
+                kind = TransactionKind.EXPENSE,
+                account = "tunai",
+                category = "makan",
+                note = "Bakso",
+                tags = emptyList(),
+                occurredAt = "${current}T12:15:00+07:00",
+                source = com.eryzee.ruviia.core.TransactionSource.QUICK,
+            ),
+            "tx-2" to Transaction(
+                id = "tx-2",
+                amount = 22_000L,
+                kind = TransactionKind.EXPENSE,
+                account = "gopay",
+                category = "kopi",
+                note = "Es kopi susu",
+                tags = emptyList(),
+                occurredAt = "${yesterday}T09:30:00+07:00",
+                source = com.eryzee.ruviia.core.TransactionSource.QUICK,
+            ),
+        ),
+        settings = mapOf("allowance.daily" to SettingValue.Amount(2_000_000L)),
+    )
+}
 
 @Preview(showBackground = true)
 @Composable
@@ -1712,7 +1807,7 @@ private fun IncomeLargeFontPreview() {
 private fun HistoryScreenPreview() {
     RuviiaTheme {
         HistoryScreen(
-            state = previewState(),
+            state = historyPreviewState(),
             busy = false,
             onUpdate = { _, _ -> },
             onDelete = {},

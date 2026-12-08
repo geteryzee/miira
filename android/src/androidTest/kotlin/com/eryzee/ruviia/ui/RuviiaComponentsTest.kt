@@ -13,6 +13,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -222,6 +223,49 @@ class RuviiaComponentsTest {
             }
         } finally {
             composeRule.mainClock.autoAdvance = true
+        }
+    }
+
+    @Test
+    fun sheetAcceptsTextInputAndKeepsSheetOpenOnPanelTap() {
+        var openState = true
+        var categoryValue = ""
+        composeRule.setContent {
+            RuviiaTheme {
+                var open by remember { mutableStateOf(true) }
+                var name by remember { mutableStateOf("") }
+                Sheet(
+                    open = open,
+                    onOpenChange = {
+                        open = it
+                        openState = it
+                    },
+                    title = "Ubah kategori",
+                    ground = SheetGround.Raised,
+                ) {
+                    TextField(
+                        label = "Nama kategori",
+                        value = name,
+                        onValueChange = {
+                            name = it
+                            categoryValue = it
+                        },
+                        singleLine = true,
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithText("Ubah kategori").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Nama kategori").performTextInput("Jajan malam")
+        composeRule.onNodeWithText("Ubah kategori").performClick()
+        composeRule.waitUntil(timeoutMillis = 2_000L) {
+            composeRule.onAllNodesWithText("Ubah kategori").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("Ubah kategori").assertIsDisplayed()
+        composeRule.runOnIdle {
+            assertTrue(openState)
+            assertEquals("Jajan malam", categoryValue)
         }
     }
 }

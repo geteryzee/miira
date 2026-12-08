@@ -55,8 +55,11 @@
     <string name="quick_error_unknown_account">Alias akun tidak dikenal. Periksa alias yang terdaftar di Dompet.</string>
     <string name="category_select_required">Kategori belum tertebak. Pilih kategori sebelum menyimpan.</string>
     <string name="history_title">Riwayat transaksi</string>
+    <string name="date_today">Hari ini • %1$s</string>
+    <string name="date_yesterday">Kemarin • %1$s</string>
     <string name="daily_total">Total: %1$s</string>
     <string name="transaction_metadata">%1$s • %2$s</string>
+    <string name="transaction_metadata_with_time">%1$s • %2$s • %3$s</string>
     <string name="no_note">Tanpa catatan</string>
     <string name="edit_action">Ubah</string>
     <string name="delete_action">Hapus</string>
@@ -71,6 +74,8 @@
     <string name="cancel_action">Batal</string>
     <string name="invalid_amount">Masukkan nominal bilangan bulat yang valid.</string>
     <string name="wallet_title">Dompet</string>
+    <string name="wallet_total_balance">Total saldo gabungan</string>
+    <string name="wallet_accounts_count">Gabungan %1$d akun</string>
     <string name="accounts_title">Akun dan sumber dana</string>
     <string name="account_cash">Tunai</string>
     <string name="account_kind_label">Jenis akun</string>

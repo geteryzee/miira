@@ -15,7 +15,7 @@
 | M2 Android offline | Selesai | Pemilik memverifikasi M2 selesai |
 | M2.5 Penyempurnaan UI Android | Selesai | Tahap 5a–5f selesai (cakupan ponsel); 20 tes instrumentasi di SM-A515F, `font_scale 1.5`, `:core:allTests`, `web` build/tsc, `generate.mjs --check`, audit Material3 0 temuan, dan `privacy-check` P1–P7 lulus. Layar lebar/tablet (`CmsShell`/`Sidebar`) & `DockedSheet` ditunda (`docs/UI-PARITY-M2.5.md`) |
 | M3 Rilis pribadi | Selesai | Pipeline CI `.github/workflows/release.yml`, signing aman di `android/build.gradle.kts`, `CHANGELOG.md`, `docs/RELEASING.md`; rilis `v0.1.0` (`versionCode` `10099`) terbit di GitHub Releases dengan `ruviia-v0.1.0.apk`, `web-ui-v0.1.0.zip`, dan `checksums.txt`, serta terverifikasi `sha256sum` + `apksigner` v2 |
-| Pakai sendiri ≥ 2 minggu | Belum mulai | |
+| Pakai sendiri ≥ 2 minggu | Sedang berjalan | Uji harian sejak `v0.0.1-test` & upgrade in-place `v0.1.0` berhasil tanpa uninstall; temuan awal di `#9`–`#16` dan patch `v0.1.1` (`#9`–`#13`) dikerjakan di `fix/v0.1.1-dogfooding` |
 | M4–M12 | Belum mulai | |
 
 ## Pertanyaan terbuka (PRD §11)
@@ -45,6 +45,8 @@
 - [ ] **Saldo akun negatif:** transfer tidak boleh membuat saldo akun sumber minus. Pengeluaran masih boleh membuat saldo minus, tetapi perlu perhatian di akhir hari untuk memvalidasi penyebabnya. Dicatat sebagai temuan global; belum diimplementasikan.
 
 ## Log perubahan status
+
+- 2026-12-08: Evaluasi pasca-M3 & `v0.1.0`: aset GitHub Release (`checksums.txt`, `apksigner` v2, manifest & bundle web), CI hijau, serta upgrade in-place APK rilis tanpa uninstall/hilang data terverifikasi; pengerjaan perbaikan `v0.1.1` (`#9`–`#13`) dimulai di `fix/v0.1.1-dogfooding`.
 
 - 2026-12-08: M3 selesai: pipeline rilis CI (`release.yml`, PR #6/#7) dan rilis perdana `v0.1.0` terbit di GitHub Releases (`ruviia-v0.1.0.apk`, `web-ui-v0.1.0.zip`, `checksums.txt`) dengan `sha256sum -c` & `apksigner verify` v2 lulus (`SHA-256` kunci rilis permanen `1389c121...084c`); pendaftaran Android Developer Console untuk `com.eryzee.ruviia` (Q5) terdaftar dan terverifikasi.
 - 2026-12-08: M2.5 selesai (`5a–5f`) di `feat/m2.5-android-ui` untuk cakupan ponsel: `RuviiaShellComponents.kt` (`BottomNav` 5 slot, modal `Sheet`, `ToastBanner` dengan aksi `Urungkan`, `Island`/`GroupedList`/`StatTile`/`EmptyState`/`InboxList`), relayout 6 layar di `LedgerScreens.kt` tanpa komponen visual Material 3, perbaikan semantik & `RuviiaComponentsTest.kt`. Verifikasi: `./gradlew :android:connectedDebugAndroidTest` (`20` tes lulus di `SM-A515F - 13`), audit XML `font_scale 1.5`, `:core:allTests`, `web` build/tsc, `generate.mjs --check`, audit Material 3 (`0` temuan), dan `privacy-check` P1–P7 **Lulus**. Layar lebar/tablet (`CmsShell`/`Sidebar`) dan `DockedSheet` ditunda atas persetujuan pengelola (dicatat di `docs/UI-PARITY-M2.5.md`).

@@ -1,6 +1,7 @@
 package com.eryzee.ruviia.ui
 
 import android.view.HapticFeedbackConstants
+import android.view.WindowManager
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
@@ -28,16 +29,22 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -71,6 +78,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -482,6 +490,8 @@ fun Sheet(
         val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
         LaunchedEffect(dialogWindow) {
             dialogWindow?.setDimAmount(0f)
+            @Suppress("DEPRECATION")
+            dialogWindow?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         }
         SheetOverlay(
             title = title,
@@ -505,6 +515,7 @@ private fun SheetOverlay(
 ) {
     val c = currentColors()
     val s = currentShadows()
+    val focusManager = LocalFocusManager.current
     val reduceMotion = rememberReduceMotion()
     val scope = rememberCoroutineScope()
     val sheetEasing = CubicBezierEasing(
@@ -545,13 +556,18 @@ private fun SheetOverlay(
         modifier = Modifier
             .fillMaxSize()
             .background(scrimColor)
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onDismiss,
-            ),
+            .imePadding(),
         contentAlignment = Alignment.BottomCenter,
     ) {
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onDismiss,
+                ),
+        )
         Column(
             modifier = modifier
                 .padding(top = Tokens.Spacing.xxxl)
@@ -564,8 +580,8 @@ private fun SheetOverlay(
                 .dropShadow(shadowOf(s.dialog).drop, sheetShape)
                 .clip(sheetShape)
                 .background(panelColor)
-                .navigationBarsPadding()
-                .pointerInput(Unit) { detectTapGestures {} },
+                .windowInsetsPadding(WindowInsets.navigationBars.exclude(WindowInsets.ime))
+                .pointerInput(Unit) { detectTapGestures { focusManager.clearFocus() } },
         ) {
             Box(
                 modifier = Modifier
@@ -1070,6 +1086,7 @@ fun ToastBanner(
     if (toast == null) return
     val c = currentColors()
     val s = currentShadows()
+    val focusManager = LocalFocusManager.current
     val reduceMotion = rememberReduceMotion()
     val scope = rememberCoroutineScope()
     val easing = CubicBezierEasing(
