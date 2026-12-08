@@ -11,6 +11,7 @@ catatan lain, ikuti dokumen di sini dan laporkan konfliknya.
 - `DECISIONS.md` — ADR (keputusan terkunci dan alasannya).
 - `PRIVACY.md` — janji privasi, tujuan jaringan yang diizinkan, izin, model ancaman.
 - `ROADMAP.md` — milestone M0–M12.
+- `UI-PARITY-M2.5.md` — pemetaan referensi komponen Sphyx Studio untuk penyempurnaan UI Android M2.5.
 - `DISTRIBUTION.md` — rilis, tanda tangan APK, build sendiri.
 - `STATUS.md` — status milestone, pertanyaan terbuka, tugas manual.
 

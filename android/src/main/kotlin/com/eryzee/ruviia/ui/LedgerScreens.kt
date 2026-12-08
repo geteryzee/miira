@@ -1,31 +1,22 @@
 package com.eryzee.ruviia.ui
 
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -34,10 +25,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
@@ -60,12 +53,55 @@ import com.eryzee.ruviia.core.estimateLitersMilli
 import com.eryzee.ruviia.data.LedgerSnapshot
 import com.eryzee.ruviia.theme.RuviiaTheme
 import com.eryzee.ruviia.theme.Tokens
+import com.eryzee.ruviia.theme.currentColors
 import java.text.NumberFormat
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.time.temporal.TemporalAdjusters
-import java.time.DayOfWeek
 import java.util.Locale
+
+@Composable
+private fun LedgerSection(
+    title: String? = null,
+    description: String? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val c = currentColors()
+    Island(edgeToEdge = false) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(Tokens.Spacing.lg),
+            verticalArrangement = Arrangement.spacedBy(Tokens.Spacing.md),
+        ) {
+            if (title != null) {
+                Text(
+                    text = title,
+                    style = Tokens.Typography.title.merge(TextStyle(color = c.inkPrimary)),
+                )
+            }
+            if (description != null) {
+                Text(
+                    text = description,
+                    style = Tokens.Typography.body.merge(TextStyle(color = c.inkSecondary)),
+                )
+            }
+            content()
+        }
+    }
+}
+
+@Composable
+private fun HorizontalHairline() {
+    val c = currentColors()
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(Tokens.Interaction.strokeHairline)
+            .background(c.lineSubtle),
+    )
+}
 
 @Composable
 internal fun HomeScreen(
@@ -76,6 +112,7 @@ internal fun HomeScreen(
     onUndo: () -> Unit,
     onNavigateToHistory: () -> Unit,
 ) {
+    val c = currentColors()
     val state = snapshot.state
     val focusRequester = remember { FocusRequester() }
     val categories = state.categoriesForUi()
@@ -92,6 +129,7 @@ internal fun HomeScreen(
     }
     val parsedInput = (parsedInputResult as? QuickEntryResult.Success)?.entry
     val parsedInputAccount = parsedInput?.takeIf { it.accountWasExplicit }?.account
+    val parseErrorMessage = parseError?.let { quickEntryError(it) }
     val allowance = state.dailyAllowanceFor(date)
     val recentTransactions = state.transactions.values.sortedByDescending(Transaction::occurredAt).take(5)
 
@@ -119,129 +157,105 @@ internal fun HomeScreen(
 
     LazyColumn(
         modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(Tokens.Spacing.lg),
+        contentPadding = PaddingValues(Tokens.Spacing.lg),
         verticalArrangement = Arrangement.spacedBy(Tokens.Spacing.md),
     ) {
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(Tokens.Spacing.sm)) {
-                Text(stringResource(R.string.home_title), style = MaterialTheme.typography.titleLarge)
-                Text(stringResource(R.string.allowance_remaining), style = MaterialTheme.typography.bodyMedium)
-                Text(
-                    text = formatCurrency(allowance.remaining),
-                    style = MaterialTheme.typography.displayLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-                Text(
-                    text = stringResource(
-                        R.string.allowance_summary,
-                        formatCurrency(allowance.baseAllowance),
-                        formatCurrency(allowance.carry),
-                        formatCurrency(allowance.spent),
-                    ),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            PageHeader(title = stringResource(R.string.home_title))
         }
         item {
-            OutlinedTextField(
-                value = input,
-                onValueChange = {
-                    input = it
-                    parseError = null
-                    selectedCategoryId = null
-                    val parsed = QuickEntryParser.parse(it, fuelPrice, selectedAccountId, accounts)
-                    if (parsed is QuickEntryResult.Success) {
-                        CategoryGuesser.guess(parsed.entry.note, categories)
-                            ?.id
-                            ?.takeIf { id -> categories.any { category -> category.id == id } }
-                            ?.let { id -> selectedCategoryId = id }
-                    }
-                },
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text(stringResource(R.string.quick_entry_label)) },
-                placeholder = { Text(stringResource(R.string.quick_entry_hint)) },
-                singleLine = true,
-                enabled = !busy,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { saveInput() }),
-                isError = parseError != null,
+            StatTile(
+                label = stringResource(R.string.allowance_remaining),
+                value = formatCurrency(allowance.remaining),
+                caption = stringResource(
+                    R.string.allowance_summary,
+                    formatCurrency(allowance.baseAllowance),
+                    formatCurrency(allowance.carry),
+                    formatCurrency(allowance.spent),
+                ),
+                accentValue = true,
+                largeValue = true,
             )
-            parseError?.let {
-                Text(
-                    text = quickEntryError(it),
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
         }
         item {
-            Text(
-                stringResource(R.string.entry_source_default, accountName(accounts, defaultAccountId)),
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            parsedInputAccount?.let { accountId ->
-                Text(
-                    stringResource(R.string.entry_source_overridden, accountName(accounts, accountId)),
-                    color = MaterialTheme.colorScheme.primary,
-                )
-            }
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(Tokens.Spacing.sm),
-            ) {
-                accounts.forEach { account ->
-                    val label = accountName(account)
-                    if (account.id == (parsedInputAccount ?: selectedAccountId)) {
-                        Button(onClick = { selectedAccountId = account.id }, enabled = !busy) {
-                            Text(label)
+            LedgerSection(title = stringResource(R.string.quick_entry_section_title)) {
+                TextField(
+                    value = input,
+                    onValueChange = {
+                        input = it
+                        parseError = null
+                        selectedCategoryId = null
+                        val parsed = QuickEntryParser.parse(it, fuelPrice, selectedAccountId, accounts)
+                        if (parsed is QuickEntryResult.Success) {
+                            CategoryGuesser.guess(parsed.entry.note, categories)
+                                ?.id
+                                ?.takeIf { id -> categories.any { category -> category.id == id } }
+                                ?.let { id -> selectedCategoryId = id }
                         }
-                    } else {
-                        OutlinedButton(
-                            onClick = { selectedAccountId = account.id },
-                            enabled = !busy && parsedInputAccount == null,
-                        ) {
-                            Text(label)
-                        }
-                    }
-                }
-            }
-        }
-        item {
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(Tokens.Spacing.sm),
-            ) {
-                categories.forEach { category ->
-                    if (category.id == selectedCategoryId) {
-                        Button(onClick = {
-                            selectedCategoryId = category.id
-                        }) { Text(category.name) }
-                    } else {
-                        OutlinedButton(onClick = {
-                            selectedCategoryId = category.id
-                        }) { Text(category.name) }
-                    }
-                }
-            }
-            if (parsedInput != null && selectedCategoryId == null) {
-                Text(
-                    stringResource(R.string.category_select_required),
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodyMedium,
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = stringResource(R.string.quick_entry_label),
+                    singleLine = true,
+                    enabled = !busy,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { saveInput() }),
+                    invalid = parseError != null,
+                    error = parseErrorMessage,
                 )
-            }
-        }
-        item {
-            Button(
-                onClick = { saveInput() },
-                enabled = !busy && input.isNotBlank() &&
-                    (parsedInput == null || selectedCategoryId != null),
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text(stringResource(R.string.save_transaction)) }
-            if (undoAvailable) {
-                TextButton(onClick = onUndo, enabled = !busy) {
-                    Text(stringResource(R.string.undo_last_transaction))
+                Text(
+                    text = stringResource(R.string.entry_source_default, accountName(accounts, defaultAccountId)),
+                    style = Tokens.Typography.caption.merge(TextStyle(color = c.inkTertiary)),
+                )
+                parsedInputAccount?.let { accountId ->
+                    Text(
+                        text = stringResource(R.string.entry_source_overridden, accountName(accounts, accountId)),
+                        style = Tokens.Typography.caption.merge(TextStyle(color = c.accentText)),
+                    )
+                }
+                SegmentedControl(
+                    label = "",
+                    options = accounts.map { account ->
+                        SegmentOption(
+                            value = account.id,
+                            label = accountName(account),
+                            enabled = parsedInputAccount == null || account.id == parsedInputAccount,
+                        )
+                    },
+                    value = parsedInputAccount ?: selectedAccountId,
+                    onValueChange = { selectedAccountId = it },
+                    fullWidth = true,
+                )
+                SegmentedControl(
+                    label = "",
+                    options = categories.map { category -> SegmentOption(category.id, category.name) },
+                    value = selectedCategoryId,
+                    onValueChange = { selectedCategoryId = it },
+                    fullWidth = true,
+                )
+                if (parsedInput != null && selectedCategoryId == null) {
+                    Text(
+                        text = stringResource(R.string.category_select_required),
+                        style = Tokens.Typography.caption.merge(TextStyle(color = c.danger)),
+                    )
+                }
+                Button(
+                    onClick = { saveInput() },
+                    variant = ButtonVariant.Primary,
+                    fullWidth = true,
+                    enabled = !busy && input.isNotBlank() &&
+                        (parsedInput == null || selectedCategoryId != null),
+                ) {
+                    Text(stringResource(R.string.save_transaction))
+                }
+                if (undoAvailable) {
+                    Button(
+                        variant = ButtonVariant.Ghost,
+                        fullWidth = true,
+                        onClick = onUndo,
+                        enabled = !busy,
+                    ) {
+                        Text(stringResource(R.string.undo_last_transaction))
+                    }
                 }
             }
         }
@@ -251,15 +265,35 @@ internal fun HomeScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(stringResource(R.string.recent_transactions), style = MaterialTheme.typography.titleMedium)
-                TextButton(onClick = onNavigateToHistory) { Text(stringResource(R.string.see_all)) }
+                Text(
+                    text = stringResource(R.string.recent_transactions),
+                    style = Tokens.Typography.title.merge(TextStyle(color = c.inkPrimary)),
+                )
+                Button(
+                    variant = ButtonVariant.Ghost,
+                    size = ButtonSize.Small,
+                    onClick = onNavigateToHistory,
+                ) {
+                    Text(stringResource(R.string.see_all))
+                }
             }
         }
         if (recentTransactions.isEmpty()) {
-            item { Text(stringResource(R.string.no_transactions), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            item {
+                EmptyState(title = stringResource(R.string.no_transactions))
+            }
         } else {
-            items(recentTransactions, key = Transaction::id) { transaction ->
-                TransactionSummary(transaction)
+            item {
+                GroupedList {
+                    recentTransactions.forEach { transaction ->
+                        GroupedListItem {
+                            TransactionSummary(
+                                transaction = transaction,
+                                modifier = Modifier.padding(Tokens.Spacing.md),
+                            )
+                        }
+                    }
+                }
             }
         }
     }
@@ -272,6 +306,7 @@ internal fun HistoryScreen(
     onUpdate: (String, List<TransactionChange>) -> Unit,
     onDelete: (String) -> Unit,
 ) {
+    val c = currentColors()
     var editing by remember { mutableStateOf<Transaction?>(null) }
     var deleting by remember { mutableStateOf<Transaction?>(null) }
     val dayGroups = state.transactions.values
@@ -280,29 +315,54 @@ internal fun HistoryScreen(
 
     LazyColumn(
         modifier = Modifier.fillMaxWidth(),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(Tokens.Spacing.lg),
-        verticalArrangement = Arrangement.spacedBy(Tokens.Spacing.sm),
+        contentPadding = PaddingValues(Tokens.Spacing.lg),
+        verticalArrangement = Arrangement.spacedBy(Tokens.Spacing.md),
     ) {
-        item { Text(stringResource(R.string.history_title), style = MaterialTheme.typography.headlineSmall) }
-        if (dayGroups.isEmpty()) item { Text(stringResource(R.string.no_transactions)) }
-        dayGroups.forEach { (date, transactions) ->
-            item(key = date) {
-                Text(date, style = MaterialTheme.typography.titleMedium)
-                Text(
-                    stringResource(
-                        R.string.daily_total,
-                        formatCurrency(transactions.filter { it.kind == TransactionKind.EXPENSE }.sumAmounts()),
-                    ),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+        item { PageHeader(title = stringResource(R.string.history_title)) }
+        if (dayGroups.isEmpty()) {
+            item {
+                EmptyState(title = stringResource(R.string.no_transactions))
             }
-            items(transactions.sortedByDescending(Transaction::occurredAt), key = Transaction::id) { transaction ->
-                TransactionRow(
-                    transaction = transaction,
-                    busy = busy,
-                    onEdit = { editing = transaction },
-                    onDelete = { deleting = transaction },
-                )
+        }
+        dayGroups.forEach { (date, transactions) ->
+            val sortedTransactions = transactions.sortedByDescending(Transaction::occurredAt)
+            item(key = "day_$date") {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(Tokens.Spacing.xs),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = Tokens.Spacing.xs),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = date,
+                            style = Tokens.Typography.label.merge(TextStyle(color = c.inkSecondary)),
+                        )
+                        Text(
+                            text = stringResource(
+                                R.string.daily_total,
+                                formatCurrency(transactions.filter { it.kind == TransactionKind.EXPENSE }.sumAmounts()),
+                            ),
+                            style = Tokens.Typography.numberCaption.merge(TextStyle(color = c.inkTertiary)),
+                        )
+                    }
+                    GroupedList {
+                        sortedTransactions.forEach { transaction ->
+                            GroupedListItem {
+                                TransactionRow(
+                                    transaction = transaction,
+                                    busy = busy,
+                                    onEdit = { editing = transaction },
+                                    onDelete = { deleting = transaction },
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -318,22 +378,18 @@ internal fun HistoryScreen(
         )
     }
     deleting?.let { transaction ->
-        AlertDialog(
-            onDismissRequest = { deleting = null },
-            title = { Text(stringResource(R.string.delete_transaction_title)) },
-            text = { Text(stringResource(R.string.delete_transaction_message, transaction.note)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        onDelete(transaction.id)
-                        deleting = null
-                    },
-                    enabled = !busy,
-                ) { Text(stringResource(R.string.delete_action)) }
+        ConfirmDialog(
+            title = stringResource(R.string.delete_transaction_title),
+            description = stringResource(R.string.delete_transaction_message, transaction.note),
+            confirmLabel = stringResource(R.string.delete_action),
+            dismissLabel = stringResource(R.string.cancel_action),
+            onDismiss = { deleting = null },
+            onConfirm = {
+                onDelete(transaction.id)
+                deleting = null
             },
-            dismissButton = {
-                TextButton(onClick = { deleting = null }) { Text(stringResource(R.string.cancel_action)) }
-            },
+            tone = ButtonVariant.Danger,
+            enabled = !busy,
         )
     }
 }
@@ -358,70 +414,73 @@ internal fun IncomeScreen(
 
     LazyColumn(
         modifier = Modifier.fillMaxWidth(),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(Tokens.Spacing.lg),
-        verticalArrangement = Arrangement.spacedBy(Tokens.Spacing.sm),
+        contentPadding = PaddingValues(Tokens.Spacing.lg),
+        verticalArrangement = Arrangement.spacedBy(Tokens.Spacing.md),
     ) {
         item {
-            Text(stringResource(R.string.income_title), style = MaterialTheme.typography.headlineSmall)
-            Text(
-                stringResource(R.string.income_description),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodyMedium,
+            PageHeader(
+                title = stringResource(R.string.income_title),
+                lead = stringResource(R.string.income_description),
             )
         }
         item {
-            AccountDropdown(
-                label = stringResource(R.string.income_account_label),
-                accounts = accounts,
-                selectedAccountId = selectedAccountId,
-                enabled = !busy,
-                onSelected = { selectedAccountId = it; formError = false },
-            )
-        }
-        item {
-            OutlinedTextField(
-                value = amountInput,
-                onValueChange = { amountInput = it.filter(Char::isDigit); formError = false },
-                label = { Text(stringResource(R.string.income_amount_label)) },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                visualTransformation = RupiahDigitGroupingTransformation,
-                singleLine = true,
-                enabled = !busy,
-                isError = formError,
-            )
-            if (formError) {
-                Text(stringResource(R.string.invalid_amount), color = MaterialTheme.colorScheme.error)
-            }
-        }
-        item {
-            OutlinedTextField(
-                value = note,
-                onValueChange = { note = it },
-                label = { Text(stringResource(R.string.note_optional)) },
-                singleLine = true,
-                enabled = !busy,
-            )
-        }
-        item {
-            Button(
-                onClick = {
-                    val amount = amountInput.toLongOrNull()
-                    if (amount == null || amount <= 0L) {
-                        formError = true
-                    } else {
-                        onSave(selectedAccountId, amount, note.trim().ifEmpty { null }) {
-                            amountInput = ""
-                            note = ""
-                            formError = false
+            LedgerSection {
+                AccountDropdown(
+                    label = stringResource(R.string.income_account_label),
+                    accounts = accounts,
+                    selectedAccountId = selectedAccountId,
+                    enabled = !busy,
+                    onSelected = { selectedAccountId = it; formError = false },
+                )
+                TextField(
+                    value = amountInput,
+                    onValueChange = { amountInput = it.filter(Char::isDigit); formError = false },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = stringResource(R.string.income_amount_label),
+                    numeric = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    visualTransformation = RupiahDigitGroupingTransformation,
+                    singleLine = true,
+                    enabled = !busy,
+                    invalid = formError,
+                    error = if (formError) stringResource(R.string.invalid_amount) else null,
+                )
+                TextField(
+                    value = note,
+                    onValueChange = { note = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = stringResource(R.string.note_optional),
+                    singleLine = true,
+                    enabled = !busy,
+                )
+                Button(
+                    onClick = {
+                        val amount = amountInput.toLongOrNull()
+                        if (amount == null || amount <= 0L) {
+                            formError = true
+                        } else {
+                            onSave(selectedAccountId, amount, note.trim().ifEmpty { null }) {
+                                amountInput = ""
+                                note = ""
+                                formError = false
+                            }
                         }
+                    },
+                    variant = ButtonVariant.Primary,
+                    fullWidth = true,
+                    enabled = !busy,
+                ) {
+                    Text(stringResource(R.string.income_save))
+                }
+                if (undoAvailable) {
+                    Button(
+                        variant = ButtonVariant.Ghost,
+                        fullWidth = true,
+                        onClick = onUndo,
+                        enabled = !busy,
+                    ) {
+                        Text(stringResource(R.string.undo_last_transaction))
                     }
-                },
-                enabled = !busy,
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text(stringResource(R.string.income_save)) }
-            if (undoAvailable) {
-                TextButton(onClick = onUndo, enabled = !busy) {
-                    Text(stringResource(R.string.undo_last_transaction))
                 }
             }
         }
@@ -436,45 +495,19 @@ private fun AccountDropdown(
     enabled: Boolean,
     onSelected: (String) -> Unit,
 ) {
-    var expanded by remember(label) { mutableStateOf(false) }
-    val selectedAccount = accounts.firstOrNull { it.id == selectedAccountId }
-    val selectedLabel = if (selectedAccount == null) {
-        stringResource(R.string.account_select_placeholder)
-    } else {
-        accountOptionLabel(selectedAccount)
-    }
-
-    Column(verticalArrangement = Arrangement.spacedBy(Tokens.Spacing.xs)) {
-        Text(label, style = MaterialTheme.typography.bodyMedium)
-        Box(modifier = Modifier.fillMaxWidth()) {
-            OutlinedButton(
-                onClick = { expanded = !expanded },
-                enabled = enabled && accounts.isNotEmpty(),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(
-                    selectedLabel,
-                    modifier = Modifier.weight(1f),
-                )
-                Text(stringResource(R.string.account_dropdown_indicator))
-            }
-            DropdownMenu(
-                expanded = expanded,
-                onDismissRequest = { expanded = false },
-            ) {
-                accounts.forEach { account ->
-                    DropdownMenuItem(
-                        modifier = Modifier.testTag("account-option-${account.id}"),
-                        text = { Text(accountOptionLabel(account)) },
-                        onClick = {
-                            onSelected(account.id)
-                            expanded = false
-                        },
-                    )
-                }
-            }
-        }
-    }
+    Select(
+        label = label,
+        selectedValue = selectedAccountId,
+        options = accounts.map { account ->
+            SelectOption(
+                value = account.id,
+                label = accountOptionLabel(account),
+                testTag = "account-option-${account.id}",
+            )
+        },
+        disabled = enabled.not(),
+        onSelected = onSelected,
+    )
 }
 
 @Composable
@@ -492,15 +525,34 @@ private fun TransactionRow(
     onEdit: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.padding(Tokens.Spacing.md),
-            verticalArrangement = Arrangement.spacedBy(Tokens.Spacing.xs),
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(Tokens.Spacing.md),
+        verticalArrangement = Arrangement.spacedBy(Tokens.Spacing.sm),
+    ) {
+        TransactionSummary(transaction)
+        HorizontalHairline()
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(Tokens.Spacing.sm, Alignment.End),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            TransactionSummary(transaction)
-            Row(horizontalArrangement = Arrangement.spacedBy(Tokens.Spacing.sm)) {
-                TextButton(onClick = onEdit, enabled = !busy) { Text(stringResource(R.string.edit_action)) }
-                TextButton(onClick = onDelete, enabled = !busy) { Text(stringResource(R.string.delete_action)) }
+            Button(
+                variant = ButtonVariant.Secondary,
+                size = ButtonSize.Small,
+                onClick = onEdit,
+                enabled = !busy,
+            ) {
+                Text(stringResource(R.string.edit_action))
+            }
+            Button(
+                variant = ButtonVariant.Danger,
+                size = ButtonSize.Small,
+                onClick = onDelete,
+                enabled = !busy,
+            ) {
+                Text(stringResource(R.string.delete_action))
             }
         }
     }
@@ -517,54 +569,73 @@ private fun EditTransactionDialog(
     var category by remember(transaction.id) { mutableStateOf(transaction.category) }
     var invalid by remember(transaction.id) { mutableStateOf(false) }
 
-    AlertDialog(
+    Dialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.edit_transaction_title)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(Tokens.Spacing.sm)) {
-                OutlinedTextField(
-                    value = amount,
-                    onValueChange = { amount = it.filter(Char::isDigit); invalid = false },
-                    label = { Text(stringResource(R.string.amount_label)) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    visualTransformation = RupiahDigitGroupingTransformation,
-                    isError = invalid,
-                    singleLine = true,
-                )
-                OutlinedTextField(
-                    value = category,
-                    onValueChange = { category = it },
-                    label = { Text(stringResource(R.string.category_label)) },
-                    singleLine = true,
-                )
-                OutlinedTextField(
-                    value = note,
-                    onValueChange = { note = it },
-                    label = { Text(stringResource(R.string.note_label)) },
-                    singleLine = true,
-                )
-                if (invalid) Text(stringResource(R.string.invalid_amount), color = MaterialTheme.colorScheme.error)
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = {
-                    val parsedAmount = amount.toLongOrNull()
-                    if (parsedAmount == null || parsedAmount <= 0L || category.isBlank()) {
-                        invalid = true
-                    } else {
-                        onSave(
-                            listOf(
-                                TransactionChange.Amount(parsedAmount),
-                                TransactionChange.Category(category.trim()),
-                                TransactionChange.Note(note.trim()),
-                            ),
+        children = {
+            DialogContent(
+                title = stringResource(R.string.edit_transaction_title),
+                children = {
+                    Column(verticalArrangement = Arrangement.spacedBy(Tokens.Spacing.sm)) {
+                        TextField(
+                            label = stringResource(R.string.amount_label),
+                            value = amount,
+                            onValueChange = { amount = it.filter(Char::isDigit); invalid = false },
+                            numeric = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            visualTransformation = RupiahDigitGroupingTransformation,
+                            invalid = invalid,
+                            error = if (invalid) stringResource(R.string.invalid_amount) else null,
+                            singleLine = true,
+                        )
+                        TextField(
+                            label = stringResource(R.string.category_label),
+                            value = category,
+                            onValueChange = { category = it },
+                            singleLine = true,
+                        )
+                        TextField(
+                            label = stringResource(R.string.note_label),
+                            value = note,
+                            onValueChange = { note = it },
+                            singleLine = true,
                         )
                     }
                 },
-            ) { Text(stringResource(R.string.save_action)) }
+                footer = {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(Tokens.Spacing.sm, Alignment.End),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Button(
+                            variant = ButtonVariant.Ghost,
+                            onClick = onDismiss,
+                        ) {
+                            Text(stringResource(R.string.cancel_action))
+                        }
+                        Button(
+                            variant = ButtonVariant.Primary,
+                            onClick = {
+                                val parsedAmount = amount.toLongOrNull()
+                                if (parsedAmount == null || parsedAmount <= 0L || category.isBlank()) {
+                                    invalid = true
+                                } else {
+                                    onSave(
+                                        listOf(
+                                            TransactionChange.Amount(parsedAmount),
+                                            TransactionChange.Category(category.trim()),
+                                            TransactionChange.Note(note.trim()),
+                                        ),
+                                    )
+                                }
+                            },
+                        ) {
+                            Text(stringResource(R.string.save_action))
+                        }
+                    }
+                },
+            )
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel_action)) } },
     )
 }
 
@@ -578,6 +649,7 @@ internal fun WalletScreen(
     onAccountDelete: (String, () -> Unit) -> Unit,
     onSetDefaultAccount: (String) -> Unit,
 ) {
+    val c = currentColors()
     val accounts = state.accountsForUi()
     val defaultAccountId = state.defaultAccountId(accounts)
     val transferAccounts = state.managedAccountsForUi()
@@ -602,172 +674,257 @@ internal fun WalletScreen(
 
     LazyColumn(
         modifier = Modifier.fillMaxWidth().testTag("wallet_screen_list"),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(Tokens.Spacing.lg),
-        verticalArrangement = Arrangement.spacedBy(Tokens.Spacing.sm),
+        contentPadding = PaddingValues(Tokens.Spacing.lg),
+        verticalArrangement = Arrangement.spacedBy(Tokens.Spacing.md),
     ) {
-        item { Text(stringResource(R.string.wallet_title), style = MaterialTheme.typography.headlineSmall) }
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(stringResource(R.string.accounts_title), style = MaterialTheme.typography.titleMedium)
-                TextButton(onClick = { addingAccount = true }, enabled = !busy) {
-                    Text(stringResource(R.string.add_account))
-                }
-            }
-        }
-        items(accounts, key = AccountDefinition::id) { account ->
-            val balance = calculateAccountBalance(account.id, state.transactions.values, state.transfers.values)
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(Tokens.Spacing.md),
-                    verticalArrangement = Arrangement.spacedBy(Tokens.Spacing.xs),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+            PageHeader(
+                title = stringResource(R.string.wallet_title),
+                actions = {
+                    Button(
+                        variant = ButtonVariant.Primary,
+                        size = ButtonSize.Small,
+                        onClick = { addingAccount = true },
+                        enabled = !busy,
                     ) {
-                        Column {
-                            Text(accountName(account), style = MaterialTheme.typography.titleMedium)
-                            Text(accountKindName(account.kind), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            if (account.aliases.isNotEmpty()) {
-                                Text(
-                                    stringResource(R.string.account_aliases_summary, account.aliases.joinToString { "@$it" }),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
+                        Text(stringResource(R.string.add_account))
+                    }
+                },
+            )
+        }
+        item {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(Tokens.Spacing.xs),
+            ) {
+                Text(
+                    text = stringResource(R.string.accounts_title),
+                    modifier = Modifier.padding(horizontal = Tokens.Spacing.xs),
+                    style = Tokens.Typography.label.merge(TextStyle(color = c.inkSecondary)),
+                )
+                GroupedList {
+                    accounts.forEach { account ->
+                        val balance = calculateAccountBalance(account.id, state.transactions.values, state.transfers.values)
+                        val isDefault = account.id == defaultAccountId
+                        GroupedListItem {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(Tokens.Spacing.md),
+                                verticalArrangement = Arrangement.spacedBy(Tokens.Spacing.sm),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(Tokens.Spacing.sm),
+                                    verticalAlignment = Alignment.Top,
+                                ) {
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(Tokens.Spacing.half),
+                                    ) {
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(Tokens.Spacing.xs),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Text(
+                                                text = accountName(account),
+                                                style = Tokens.Typography.title.merge(TextStyle(color = c.inkPrimary)),
+                                            )
+                                            if (isDefault) {
+                                                val badgeShape = RoundedCornerShape(Tokens.Radius.pill)
+                                                Box(
+                                                    modifier = Modifier
+                                                        .clip(badgeShape)
+                                                        .background(c.accentSoft)
+                                                        .padding(
+                                                            horizontal = Tokens.Spacing.sm,
+                                                            vertical = Tokens.Spacing.half,
+                                                        ),
+                                                ) {
+                                                    Text(
+                                                        text = stringResource(R.string.default_account_label),
+                                                        style = Tokens.Typography.caption.merge(TextStyle(color = c.accentText)),
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        Text(
+                                            text = accountKindName(account.kind),
+                                            style = Tokens.Typography.caption.merge(TextStyle(color = c.inkSecondary)),
+                                        )
+                                        if (account.aliases.isNotEmpty()) {
+                                            Text(
+                                                text = stringResource(
+                                                    R.string.account_aliases_summary,
+                                                    account.aliases.joinToString { "@$it" },
+                                                ),
+                                                style = Tokens.Typography.caption.merge(TextStyle(color = c.inkTertiary)),
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = formatCurrency(balance),
+                                        style = Tokens.Typography.numberTitle.merge(TextStyle(color = c.inkPrimary)),
+                                    )
+                                }
+                                HorizontalHairline()
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(Tokens.Spacing.sm),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    if (!isDefault) {
+                                        Button(
+                                            variant = ButtonVariant.Secondary,
+                                            size = ButtonSize.Small,
+                                            onClick = { onSetDefaultAccount(account.id) },
+                                            enabled = !busy,
+                                        ) {
+                                            Text(stringResource(R.string.set_default_account))
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.weight(1f))
+                                    Button(
+                                        variant = ButtonVariant.Secondary,
+                                        size = ButtonSize.Small,
+                                        onClick = { editingAccount = account },
+                                        enabled = !busy,
+                                    ) {
+                                        Text(stringResource(R.string.edit_action))
+                                    }
+                                    if (account.id != "tunai") {
+                                        Button(
+                                            variant = ButtonVariant.Danger,
+                                            size = ButtonSize.Small,
+                                            onClick = {
+                                                onAccountDelete(account.id) {
+                                                    if (editingAccount?.id == account.id) editingAccount = null
+                                                }
+                                            },
+                                            enabled = !busy && account.id !in state.accountUsage && balance == 0L,
+                                        ) {
+                                            Text(stringResource(R.string.delete_action))
+                                        }
+                                    }
+                                }
+                                if (account.id != "tunai" &&
+                                    (account.id in state.accountUsage || balance != 0L)
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.account_delete_blocked),
+                                        style = Tokens.Typography.caption.merge(TextStyle(color = c.inkTertiary)),
+                                    )
+                                }
                             }
                         }
-                        Text(formatCurrency(balance))
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(Tokens.Spacing.sm)) {
-                        if (account.id == defaultAccountId) {
-                            Text(stringResource(R.string.default_account_label), color = MaterialTheme.colorScheme.primary)
-                        } else {
-                            TextButton(
-                                onClick = { onSetDefaultAccount(account.id) },
-                                enabled = !busy,
-                            ) { Text(stringResource(R.string.set_default_account)) }
-                        }
-                        TextButton(onClick = { editingAccount = account }, enabled = !busy) {
-                            Text(stringResource(R.string.edit_action))
-                        }
-                        if (account.id != "tunai") {
-                            TextButton(
-                                onClick = {
-                                    onAccountDelete(account.id) {
-                                        if (editingAccount?.id == account.id) editingAccount = null
-                                    }
-                                },
-                                enabled = !busy && account.id !in state.accountUsage && balance == 0L,
-                            ) { Text(stringResource(R.string.delete_action)) }
-                        }
-                    }
-                    if (account.id != "tunai" &&
-                        (account.id in state.accountUsage || balance != 0L)
-                    ) {
-                        Text(
-                            stringResource(R.string.account_delete_blocked),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.bodySmall,
-                        )
                     }
                 }
             }
         }
         item {
-            HorizontalDivider(modifier = Modifier.padding(vertical = Tokens.Spacing.sm))
-            Text(stringResource(R.string.transfer_title), style = MaterialTheme.typography.titleMedium)
-            AccountDropdown(
-                label = stringResource(R.string.transfer_from),
-                accounts = transferAccounts,
-                selectedAccountId = from,
-                enabled = !busy,
-                onSelected = { selected ->
-                    from = selected
-                    if (to == selected) {
-                        to = transferAccounts.firstOrNull { it.id != selected }?.id
-                    }
-                },
-            )
-            AccountDropdown(
-                label = stringResource(R.string.transfer_to),
-                accounts = destinationAccounts,
-                selectedAccountId = to,
-                enabled = !busy,
-                onSelected = { to = it },
-            )
-            if (destinationAccounts.isEmpty()) {
-                Text(
-                    stringResource(R.string.transfer_no_other_account),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
-            OutlinedTextField(
-                value = transferAmount,
-                onValueChange = { transferAmount = it.filter(Char::isDigit); transferAmountError = false },
-                label = { Text(stringResource(R.string.amount_label)) },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                visualTransformation = RupiahDigitGroupingTransformation,
-                singleLine = true,
-                enabled = !busy,
-                isError = transferAmountError,
-            )
-            if (transferAmountError) {
-                Text(stringResource(R.string.invalid_amount), color = MaterialTheme.colorScheme.error)
-            }
-            OutlinedTextField(
-                value = transferNote,
-                onValueChange = { transferNote = it },
-                label = { Text(stringResource(R.string.note_optional)) },
-                singleLine = true,
-                enabled = !busy,
-            )
-            Button(
-                onClick = {
-                    val amount = transferAmount.toLongOrNull()
-                    val destination = to
-                    if (amount == null || amount <= 0L) {
-                        transferAmountError = true
-                    } else if (destination != null) {
-                        onTransfer(from, destination, amount, transferNote.trim().ifEmpty { null }) {
-                            transferAmount = ""
-                            transferNote = ""
+            LedgerSection(title = stringResource(R.string.transfer_title)) {
+                AccountDropdown(
+                    label = stringResource(R.string.transfer_from),
+                    accounts = transferAccounts,
+                    selectedAccountId = from,
+                    enabled = !busy,
+                    onSelected = { selected ->
+                        from = selected
+                        if (to == selected) {
+                            to = transferAccounts.firstOrNull { it.id != selected }?.id
                         }
-                    }
-                },
-                enabled = !busy && to != null,
-            ) { Text(stringResource(R.string.save_transfer)) }
+                    },
+                )
+                AccountDropdown(
+                    label = stringResource(R.string.transfer_to),
+                    accounts = destinationAccounts,
+                    selectedAccountId = to,
+                    enabled = !busy,
+                    onSelected = { to = it },
+                )
+                if (destinationAccounts.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.transfer_no_other_account),
+                        style = Tokens.Typography.caption.merge(TextStyle(color = c.inkTertiary)),
+                    )
+                }
+                TextField(
+                    value = transferAmount,
+                    onValueChange = { transferAmount = it.filter(Char::isDigit); transferAmountError = false },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = stringResource(R.string.amount_label),
+                    numeric = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    visualTransformation = RupiahDigitGroupingTransformation,
+                    singleLine = true,
+                    enabled = !busy,
+                    invalid = transferAmountError,
+                    error = if (transferAmountError) stringResource(R.string.invalid_amount) else null,
+                )
+                TextField(
+                    value = transferNote,
+                    onValueChange = { transferNote = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = stringResource(R.string.note_optional),
+                    singleLine = true,
+                    enabled = !busy,
+                )
+                Button(
+                    onClick = {
+                        val amount = transferAmount.toLongOrNull()
+                        val destination = to
+                        if (amount == null || amount <= 0L) {
+                            transferAmountError = true
+                        } else if (destination != null) {
+                            onTransfer(from, destination, amount, transferNote.trim().ifEmpty { null }) {
+                                transferAmount = ""
+                                transferNote = ""
+                            }
+                        }
+                    },
+                    variant = ButtonVariant.Secondary,
+                    fullWidth = true,
+                    enabled = !busy && to != null,
+                ) {
+                    Text(stringResource(R.string.save_transfer))
+                }
+            }
         }
         item {
-            HorizontalDivider(modifier = Modifier.padding(vertical = Tokens.Spacing.sm))
-            Text(stringResource(R.string.cash_recount_title), style = MaterialTheme.typography.titleMedium)
-            Text(stringResource(R.string.cash_recorded_balance, formatCurrency(cashBalance)))
-            OutlinedTextField(
-                value = countedAmount,
-                onValueChange = { countedAmount = it.filter(Char::isDigit); recountError = false },
-                label = { Text(stringResource(R.string.cash_counted_amount)) },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                visualTransformation = RupiahDigitGroupingTransformation,
-                singleLine = true,
-                enabled = !busy,
-                isError = recountError,
-            )
-            if (recountError) Text(stringResource(R.string.invalid_amount), color = MaterialTheme.colorScheme.error)
-            Button(
-                onClick = {
-                    val amount = countedAmount.toLongOrNull()
-                    if (amount == null || amount < 0L) {
-                        recountError = true
-                    } else {
-                        onRecount(amount)
-                        countedAmount = ""
-                    }
-                },
-                enabled = !busy,
-            ) { Text(stringResource(R.string.save_recount)) }
+            LedgerSection(
+                title = stringResource(R.string.cash_recount_title),
+                description = stringResource(R.string.cash_recorded_balance, formatCurrency(cashBalance)),
+            ) {
+                TextField(
+                    value = countedAmount,
+                    onValueChange = { countedAmount = it.filter(Char::isDigit); recountError = false },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = stringResource(R.string.cash_counted_amount),
+                    numeric = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    visualTransformation = RupiahDigitGroupingTransformation,
+                    singleLine = true,
+                    enabled = !busy,
+                    invalid = recountError,
+                    error = if (recountError) stringResource(R.string.invalid_amount) else null,
+                )
+                Button(
+                    onClick = {
+                        val amount = countedAmount.toLongOrNull()
+                        if (amount == null || amount < 0L) {
+                            recountError = true
+                        } else {
+                            onRecount(amount)
+                            countedAmount = ""
+                        }
+                    },
+                    variant = ButtonVariant.Secondary,
+                    fullWidth = true,
+                    enabled = !busy,
+                ) {
+                    Text(stringResource(R.string.save_recount))
+                }
+            }
         }
     }
 
@@ -804,81 +961,93 @@ private fun AccountEditorDialog(
     onDismiss: () -> Unit,
     onSave: (AccountDefinition) -> Unit,
 ) {
+    val c = currentColors()
     var name by remember(account?.id) { mutableStateOf(account?.name.orEmpty()) }
     var aliases by remember(account?.id) { mutableStateOf(account?.aliases?.joinToString(", ").orEmpty()) }
     var kind by remember(account?.id) { mutableStateOf(account?.kind ?: AccountKind.OTHER) }
     var invalid by remember(account?.id) { mutableStateOf(false) }
     val aliasPattern = Regex("""[A-Za-z0-9_-]+""")
 
-    AlertDialog(
+    Dialog(
         onDismissRequest = onDismiss,
-        title = {
-            Text(
-                stringResource(
+        children = {
+            DialogContent(
+                title = stringResource(
                     if (account == null) R.string.add_account_title else R.string.edit_account_title,
                 ),
-            )
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(Tokens.Spacing.sm)) {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it; invalid = false },
-                    label = { Text(stringResource(R.string.account_name_label)) },
-                    singleLine = true,
-                )
-                Text(stringResource(R.string.account_kind_label))
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(Tokens.Spacing.xs),
-                ) {
-                    AccountKind.entries.forEach { option ->
-                        if (kind == option) {
-                            Button(
-                                onClick = { kind = option },
-                                enabled = account?.id != "tunai",
-                            ) { Text(accountKindName(option)) }
-                        } else {
-                            OutlinedButton(
-                                onClick = { kind = option },
-                                enabled = account?.id != "tunai",
-                            ) { Text(accountKindName(option)) }
+                children = {
+                    Column(verticalArrangement = Arrangement.spacedBy(Tokens.Spacing.sm)) {
+                        TextField(
+                            value = name,
+                            onValueChange = { name = it; invalid = false },
+                            label = stringResource(R.string.account_name_label),
+                            singleLine = true,
+                        )
+                        Text(
+                            text = stringResource(R.string.account_kind_label),
+                            style = Tokens.Typography.label.merge(TextStyle(color = c.inkSecondary)),
+                        )
+                        SegmentedControl(
+                            label = stringResource(R.string.account_kind_label),
+                            options = AccountKind.entries.map { option ->
+                                SegmentOption(option, accountKindName(option), enabled = account?.id != "tunai")
+                            },
+                            value = kind,
+                            onValueChange = { kind = it },
+                            fullWidth = true,
+                        )
+                        TextField(
+                            value = aliases,
+                            onValueChange = { aliases = it; invalid = false },
+                            label = stringResource(R.string.account_aliases_label),
+                            hint = stringResource(R.string.account_aliases_hint),
+                            singleLine = true,
+                        )
+                        if (invalid) {
+                            Text(
+                                text = stringResource(R.string.invalid_form),
+                                style = Tokens.Typography.caption.merge(TextStyle(color = c.danger)),
+                            )
                         }
                     }
-                }
-                OutlinedTextField(
-                    value = aliases,
-                    onValueChange = { aliases = it; invalid = false },
-                    label = { Text(stringResource(R.string.account_aliases_label)) },
-                    supportingText = { Text(stringResource(R.string.account_aliases_hint)) },
-                    singleLine = true,
-                )
-                if (invalid) {
-                    Text(stringResource(R.string.invalid_form), color = MaterialTheme.colorScheme.error)
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = {
-                    val id = account?.id ?: accountIdFromName(name)
-                    val submittedAliases = aliases.split(',')
-                        .map { it.trim().removePrefix("@").lowercase(Locale.ROOT) }
-                        .filter(String::isNotEmpty)
-                        .distinct()
-                        .ifEmpty { listOf(accountAliasFromName(name)) }
-                    val duplicateId = account == null && (id == "tunai" || id in managedAccountIds)
-                    if (id.isBlank() || name.isBlank() || duplicateId || submittedAliases.isEmpty() ||
-                        submittedAliases.any { !aliasPattern.matches(it) }
+                },
+                footer = {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(Tokens.Spacing.sm, Alignment.End),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        invalid = true
-                    } else {
-                        onSave(AccountDefinition(id, name.trim(), kind, submittedAliases))
+                        Button(
+                            variant = ButtonVariant.Ghost,
+                            onClick = onDismiss,
+                        ) {
+                            Text(stringResource(R.string.cancel_action))
+                        }
+                        Button(
+                            variant = ButtonVariant.Primary,
+                            onClick = {
+                                val id = account?.id ?: accountIdFromName(name)
+                                val submittedAliases = aliases.split(',')
+                                    .map { it.trim().removePrefix("@").lowercase(Locale.ROOT) }
+                                    .filter(String::isNotEmpty)
+                                    .distinct()
+                                    .ifEmpty { listOf(accountAliasFromName(name)) }
+                                val duplicateId = account == null && (id == "tunai" || id in managedAccountIds)
+                                if (id.isBlank() || name.isBlank() || duplicateId || submittedAliases.isEmpty() ||
+                                    submittedAliases.any { !aliasPattern.matches(it) }
+                                ) {
+                                    invalid = true
+                                } else {
+                                    onSave(AccountDefinition(id, name.trim(), kind, submittedAliases))
+                                }
+                            },
+                        ) {
+                            Text(stringResource(R.string.save_action))
+                        }
                     }
                 },
-            ) { Text(stringResource(R.string.save_action)) }
+            )
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel_action)) } },
     )
 }
 
@@ -926,45 +1095,42 @@ internal fun FuelScreen(state: MergedState) {
 
     LazyColumn(
         modifier = Modifier.fillMaxWidth(),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(Tokens.Spacing.lg),
+        contentPadding = PaddingValues(Tokens.Spacing.lg),
         verticalArrangement = Arrangement.spacedBy(Tokens.Spacing.md),
     ) {
-        item { Text(stringResource(R.string.fuel_title), style = MaterialTheme.typography.headlineSmall) }
+        item { PageHeader(title = stringResource(R.string.fuel_title)) }
         item {
-            SummaryCard(
-                title = stringResource(R.string.fuel_weekly),
-                amount = week.sumAmounts(),
-                litersMilli = week.sumLiters(state),
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(Tokens.Spacing.sm),
+            ) {
+                StatTile(
+                    modifier = Modifier.weight(1f),
+                    label = stringResource(R.string.fuel_weekly),
+                    value = formatCurrency(week.sumAmounts()),
+                    caption = stringResource(R.string.liters_summary, formatMilli(week.sumLiters(state))),
+                )
+                StatTile(
+                    modifier = Modifier.weight(1f),
+                    label = stringResource(R.string.fuel_monthly),
+                    value = formatCurrency(month.sumAmounts()),
+                    caption = stringResource(R.string.liters_summary, formatMilli(month.sumLiters(state))),
+                )
+            }
         }
         item {
-            SummaryCard(
-                title = stringResource(R.string.fuel_monthly),
-                amount = month.sumAmounts(),
-                litersMilli = month.sumLiters(state),
+            StatTile(
+                label = stringResource(R.string.fuel_efficiency),
+                value = efficiency?.let { stringResource(R.string.fuel_efficiency_value, formatMilli(it)) }
+                    ?: stringResource(R.string.fuel_efficiency_dash),
+                caption = if (efficiency == null) stringResource(R.string.fuel_efficiency_empty) else null,
+                accentValue = efficiency != null,
             )
         }
-        item {
-            Text(stringResource(R.string.fuel_efficiency), style = MaterialTheme.typography.titleMedium)
-            Text(
-                efficiency?.let { stringResource(R.string.fuel_efficiency_value, formatMilli(it)) }
-                    ?: stringResource(R.string.fuel_efficiency_empty),
-            )
-        }
-        if (fuelTransactions.isEmpty()) item { Text(stringResource(R.string.no_fuel_transactions)) }
-    }
-}
-
-@Composable
-private fun SummaryCard(title: String, amount: Long, litersMilli: Long) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.padding(Tokens.Spacing.md),
-            verticalArrangement = Arrangement.spacedBy(Tokens.Spacing.xs),
-        ) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
-            Text(formatCurrency(amount), style = MaterialTheme.typography.headlineSmall)
-            Text(stringResource(R.string.liters_summary, formatMilli(litersMilli)))
+        if (fuelTransactions.isEmpty()) {
+            item {
+                EmptyState(title = stringResource(R.string.no_fuel_transactions))
+            }
         }
     }
 }
@@ -978,6 +1144,7 @@ internal fun SettingsScreen(
     onFuelPrice: (String, Long) -> Unit,
     onCategory: (CategoryDefinition) -> Unit,
 ) {
+    val c = currentColors()
     var allowance by remember(state.settings["allowance.daily"]) {
         mutableStateOf((state.settingAmount("allowance.daily") ?: 0L).toString())
     }
@@ -986,121 +1153,303 @@ internal fun SettingsScreen(
     }
     var fuelPrice by remember { mutableStateOf("") }
     var effectiveFrom by remember { mutableStateOf(today().toString()) }
+    var categoryFilter by remember { mutableStateOf("all") }
+    var categorySearch by remember { mutableStateOf("") }
+    var sheetCategoryOpen by remember { mutableStateOf(false) }
     var categoryName by remember { mutableStateOf("") }
     var keywords by remember { mutableStateOf("") }
     var categoryDaily by remember { mutableStateOf(true) }
     var editingCategoryId by remember { mutableStateOf<String?>(null) }
     var categoryError by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf(false) }
+    var allowanceError by remember { mutableStateOf(false) }
+    var carryCapError by remember { mutableStateOf(false) }
+    var fuelPriceError by remember { mutableStateOf(false) }
     val carryPolicy = (state.settings["allowance.carryPolicy"] as? SettingValue.Text)?.value ?: "enabled"
     val prices = state.fuelPrices().sortedByDescending { it.effectiveFrom }
     val categories = state.categoryDefinitions()
+    val dailyLabel = stringResource(R.string.category_badge_daily)
+    val nonDailyLabel = stringResource(R.string.category_badge_non_daily)
+    val query = categorySearch.trim().lowercase(Locale.ROOT)
+    val filteredCategories = categories.filter { category ->
+        val matchesFilter = when (categoryFilter) {
+            "daily" -> category.daily
+            "other" -> !category.daily
+            else -> true
+        }
+        val matchesQuery = query.isEmpty() ||
+            category.name.lowercase(Locale.ROOT).contains(query) ||
+            category.keywords.any { it.lowercase(Locale.ROOT).contains(query) }
+        matchesFilter && matchesQuery
+    }
+
+    fun openNewCategorySheet() {
+        editingCategoryId = null
+        categoryName = ""
+        keywords = ""
+        categoryDaily = true
+        categoryError = false
+        sheetCategoryOpen = true
+    }
+
+    fun openEditCategorySheet(category: CategoryDefinition) {
+        editingCategoryId = category.id
+        categoryName = category.name
+        keywords = category.keywords.joinToString(", ")
+        categoryDaily = category.daily
+        categoryError = false
+        sheetCategoryOpen = true
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxWidth(),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(Tokens.Spacing.lg),
-        verticalArrangement = Arrangement.spacedBy(Tokens.Spacing.sm),
+        contentPadding = PaddingValues(Tokens.Spacing.lg),
+        verticalArrangement = Arrangement.spacedBy(Tokens.Spacing.md),
     ) {
-        item { Text(stringResource(R.string.settings_title), style = MaterialTheme.typography.headlineSmall) }
+        item { PageHeader(title = stringResource(R.string.settings_title)) }
         item {
-            Text(stringResource(R.string.daily_allowance_title), style = MaterialTheme.typography.titleMedium)
-            OutlinedTextField(
-                value = allowance,
-                onValueChange = { allowance = it.filter(Char::isDigit); error = false },
-                label = { Text(stringResource(R.string.daily_allowance_label)) },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                visualTransformation = RupiahDigitGroupingTransformation,
-                singleLine = true,
-                enabled = !busy,
-                isError = error,
-            )
-            Button(
-                onClick = {
-                    val value = allowance.toLongOrNull()
-                    if (value == null || value < 0L) error = true
-                    else onAmountSetting("allowance.daily", value)
-                },
-                enabled = !busy,
-            ) { Text(stringResource(R.string.save_action)) }
-        }
-        item {
-            Text(stringResource(R.string.carry_title), style = MaterialTheme.typography.titleMedium)
-            Row(horizontalArrangement = Arrangement.spacedBy(Tokens.Spacing.sm)) {
-                carryOption("enabled", R.string.carry_enabled, carryPolicy, !busy) {
-                    onTextSetting("allowance.carryPolicy", "enabled")
-                }
-                carryOption("disabled", R.string.carry_disabled, carryPolicy, !busy) {
-                    onTextSetting("allowance.carryPolicy", "disabled")
-                }
-                carryOption("capped", R.string.carry_capped, carryPolicy, !busy) {
-                    onTextSetting("allowance.carryPolicy", "capped")
-                }
-            }
-            if (carryPolicy == "capped") {
-                OutlinedTextField(
-                    value = carryCap,
-                    onValueChange = { carryCap = it.filter(Char::isDigit); error = false },
-                    label = { Text(stringResource(R.string.carry_cap_label)) },
+            LedgerSection(title = stringResource(R.string.daily_allowance_title)) {
+                TextField(
+                    value = allowance,
+                    onValueChange = { allowance = it.filter(Char::isDigit); allowanceError = false },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = stringResource(R.string.daily_allowance_label),
+                    numeric = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     visualTransformation = RupiahDigitGroupingTransformation,
                     singleLine = true,
                     enabled = !busy,
+                    invalid = allowanceError,
+                    error = if (allowanceError) stringResource(R.string.invalid_form) else null,
                 )
                 Button(
                     onClick = {
-                        val value = carryCap.toLongOrNull()
-                        if (value == null || value < 0L) error = true
-                        else onAmountSetting("allowance.carryCap", value)
+                        val value = allowance.toLongOrNull()
+                        if (value == null || value < 0L) allowanceError = true
+                        else onAmountSetting("allowance.daily", value)
                     },
+                    variant = ButtonVariant.Primary,
+                    fullWidth = true,
                     enabled = !busy,
-                ) { Text(stringResource(R.string.save_action)) }
+                ) {
+                    Text(stringResource(R.string.save_action))
+                }
             }
         }
         item {
-            HorizontalDivider(modifier = Modifier.padding(vertical = Tokens.Spacing.sm))
-            Text(stringResource(R.string.category_settings_title), style = MaterialTheme.typography.titleMedium)
-            categories.forEach { category ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(Tokens.Spacing.xs),
-                    ) {
-                        Text(category.name)
-                        Text(category.keywords.joinToString())
-                    }
-                    TextButton(
-                        onClick = {
-                            editingCategoryId = category.id
-                            categoryName = category.name
-                            keywords = category.keywords.joinToString(", ")
-                            categoryDaily = category.daily
-                            categoryError = false
-                        },
+            LedgerSection(title = stringResource(R.string.carry_title)) {
+                SegmentedControl(
+                    label = stringResource(R.string.carry_title),
+                    options = listOf(
+                        SegmentOption("enabled", stringResource(R.string.carry_enabled)),
+                        SegmentOption("disabled", stringResource(R.string.carry_disabled)),
+                        SegmentOption("capped", stringResource(R.string.carry_capped)),
+                    ),
+                    value = carryPolicy,
+                    onValueChange = { onTextSetting("allowance.carryPolicy", it) },
+                    fullWidth = true,
+                )
+                if (carryPolicy == "capped") {
+                    TextField(
+                        value = carryCap,
+                        onValueChange = { carryCap = it.filter(Char::isDigit); carryCapError = false },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = stringResource(R.string.carry_cap_label),
+                        numeric = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        visualTransformation = RupiahDigitGroupingTransformation,
+                        singleLine = true,
                         enabled = !busy,
-                    ) { Text(stringResource(R.string.edit_action)) }
+                        invalid = carryCapError,
+                        error = if (carryCapError) stringResource(R.string.invalid_form) else null,
+                    )
+                    Button(
+                        onClick = {
+                            val value = carryCap.toLongOrNull()
+                            if (value == null || value < 0L) carryCapError = true
+                            else onAmountSetting("allowance.carryCap", value)
+                        },
+                        variant = ButtonVariant.Secondary,
+                        fullWidth = true,
+                        enabled = !busy,
+                    ) {
+                        Text(stringResource(R.string.save_action))
+                    }
                 }
             }
-            OutlinedTextField(
+        }
+        item {
+            LedgerSection {
+                InboxList(
+                    title = stringResource(R.string.category_settings_title),
+                    summary = stringResource(R.string.category_summary, filteredCategories.size),
+                    filterValue = categoryFilter,
+                    filterOptions = listOf(
+                        SegmentOption("all", stringResource(R.string.category_filter_all)),
+                        SegmentOption("daily", stringResource(R.string.category_filter_daily)),
+                        SegmentOption("other", stringResource(R.string.category_filter_other)),
+                    ),
+                    onFilterChange = { categoryFilter = it },
+                    searchValue = categorySearch,
+                    onSearchChange = { categorySearch = it },
+                    searchPlaceholder = stringResource(R.string.category_search_placeholder),
+                    items = filteredCategories.map { category ->
+                        InboxListItem(
+                            id = category.id,
+                            title = category.name,
+                            subtitle = category.keywords.joinToString(", "),
+                            meta = if (category.daily) dailyLabel else nonDailyLabel,
+                        )
+                    },
+                    selectedId = editingCategoryId,
+                    onSelect = { selectedId ->
+                        categories.firstOrNull { it.id == selectedId }?.let(::openEditCategorySheet)
+                    },
+                    headerActions = {
+                        Button(
+                            variant = ButtonVariant.Secondary,
+                            size = ButtonSize.Small,
+                            onClick = ::openNewCategorySheet,
+                            enabled = !busy,
+                        ) {
+                            Text(stringResource(R.string.add_category))
+                        }
+                    },
+                    empty = {
+                        EmptyState(title = stringResource(R.string.category_empty_filtered))
+                    },
+                )
+            }
+        }
+        item {
+            LedgerSection(title = stringResource(R.string.fuel_price_settings_title)) {
+                TextField(
+                    value = fuelPrice,
+                    onValueChange = { fuelPrice = it.filter(Char::isDigit); fuelPriceError = false },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = stringResource(R.string.fuel_price_label),
+                    numeric = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    visualTransformation = RupiahDigitGroupingTransformation,
+                    singleLine = true,
+                    enabled = !busy,
+                    invalid = fuelPriceError,
+                    error = if (fuelPriceError) stringResource(R.string.invalid_form) else null,
+                )
+                TextField(
+                    value = effectiveFrom,
+                    onValueChange = { effectiveFrom = it; fuelPriceError = false },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = stringResource(R.string.effective_date_label),
+                    singleLine = true,
+                    enabled = !busy,
+                    invalid = fuelPriceError,
+                )
+                Button(
+                    onClick = {
+                        val amount = fuelPrice.toLongOrNull()
+                        if (amount == null || amount <= 0L || effectiveFrom.toLocalDateOrNull() == null) {
+                            fuelPriceError = true
+                        } else {
+                            onFuelPrice(effectiveFrom, amount)
+                            fuelPrice = ""
+                        }
+                    },
+                    variant = ButtonVariant.Secondary,
+                    fullWidth = true,
+                    enabled = !busy,
+                ) {
+                    Text(stringResource(R.string.save_fuel_price))
+                }
+                if (prices.isNotEmpty()) {
+                    GroupedList {
+                        prices.forEach { price ->
+                            GroupedListItem {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(Tokens.Spacing.md),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = price.effectiveFrom,
+                                        style = Tokens.Typography.numberBody.merge(TextStyle(color = c.inkSecondary)),
+                                    )
+                                    Text(
+                                        text = formatCurrency(price.rupiahPerLiter),
+                                        style = Tokens.Typography.numberBodyStrong.merge(TextStyle(color = c.inkPrimary)),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    Sheet(
+        open = sheetCategoryOpen,
+        onOpenChange = { open ->
+            sheetCategoryOpen = open
+            if (!open) {
+                editingCategoryId = null
+                categoryError = false
+            }
+        },
+        title = stringResource(
+            if (editingCategoryId == null) R.string.category_add_title else R.string.category_edit_title,
+        ),
+        ground = SheetGround.Raised,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(
+                    start = Tokens.Spacing.card,
+                    end = Tokens.Spacing.card,
+                    bottom = Tokens.Spacing.card,
+                ),
+            verticalArrangement = Arrangement.spacedBy(Tokens.Spacing.md),
+        ) {
+            TextField(
                 value = categoryName,
                 onValueChange = { categoryName = it; categoryError = false },
-                label = { Text(stringResource(R.string.category_name_label)) },
+                modifier = Modifier.fillMaxWidth(),
+                label = stringResource(R.string.category_name_label),
                 singleLine = true,
                 enabled = !busy,
+                invalid = categoryError,
+                error = if (categoryError) stringResource(R.string.invalid_form) else null,
             )
-            OutlinedTextField(
+            TextField(
                 value = keywords,
                 onValueChange = { keywords = it; categoryError = false },
-                label = { Text(stringResource(R.string.category_keywords_label)) },
+                modifier = Modifier.fillMaxWidth(),
+                label = stringResource(R.string.category_keywords_label),
                 singleLine = true,
                 enabled = !busy,
+                invalid = categoryError,
             )
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Tokens.Spacing.sm),
+            ) {
                 Checkbox(
                     checked = categoryDaily,
                     onCheckedChange = { categoryDaily = it; categoryError = false },
                     enabled = !busy,
                 )
-                Text(stringResource(R.string.category_daily))
+                Text(
+                    text = stringResource(R.string.category_daily),
+                    style = Tokens.Typography.body.merge(TextStyle(color = c.inkPrimary)),
+                )
+            }
+            if (categoryError) {
+                Text(
+                    text = stringResource(R.string.invalid_form),
+                    style = Tokens.Typography.caption.merge(TextStyle(color = c.danger)),
+                )
             }
             Button(
                 onClick = {
@@ -1114,13 +1463,16 @@ internal fun SettingsScreen(
                         categoryError = true
                     } else {
                         onCategory(CategoryDefinition(id, name, terms, categoryDaily))
+                        sheetCategoryOpen = false
+                        editingCategoryId = null
                         categoryName = ""
                         keywords = ""
                         categoryDaily = true
-                        editingCategoryId = null
                         categoryError = false
                     }
                 },
+                variant = ButtonVariant.Primary,
+                fullWidth = true,
                 enabled = !busy,
             ) {
                 Text(
@@ -1129,84 +1481,28 @@ internal fun SettingsScreen(
                     ),
                 )
             }
-            if (editingCategoryId != null) {
-                TextButton(
-                    onClick = {
-                        categoryName = ""
-                        keywords = ""
-                        categoryDaily = true
-                        editingCategoryId = null
-                        categoryError = false
-                    },
-                    enabled = !busy,
-                ) { Text(stringResource(R.string.cancel_action)) }
-            }
-            if (categoryError) {
-                Text(stringResource(R.string.invalid_form), color = MaterialTheme.colorScheme.error)
-            }
-        }
-        item {
-            HorizontalDivider(modifier = Modifier.padding(vertical = Tokens.Spacing.sm))
-            Text(stringResource(R.string.fuel_price_settings_title), style = MaterialTheme.typography.titleMedium)
-            OutlinedTextField(
-                value = fuelPrice,
-                onValueChange = { fuelPrice = it.filter(Char::isDigit); error = false },
-                label = { Text(stringResource(R.string.fuel_price_label)) },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                visualTransformation = RupiahDigitGroupingTransformation,
-                singleLine = true,
-                enabled = !busy,
-            )
-            OutlinedTextField(
-                value = effectiveFrom,
-                onValueChange = { effectiveFrom = it; error = false },
-                label = { Text(stringResource(R.string.effective_date_label)) },
-                singleLine = true,
-                enabled = !busy,
-            )
             Button(
+                variant = ButtonVariant.Ghost,
+                fullWidth = true,
                 onClick = {
-                    val amount = fuelPrice.toLongOrNull()
-                    if (amount == null || amount <= 0L || effectiveFrom.toLocalDateOrNull() == null) {
-                        error = true
-                    } else {
-                        onFuelPrice(effectiveFrom, amount)
-                        fuelPrice = ""
-                    }
+                    sheetCategoryOpen = false
+                    editingCategoryId = null
+                    categoryError = false
                 },
                 enabled = !busy,
-            ) { Text(stringResource(R.string.save_fuel_price)) }
-            prices.forEach { price ->
-                Text(
-                    stringResource(
-                        R.string.fuel_price_history_item,
-                        price.effectiveFrom,
-                        formatCurrency(price.rupiahPerLiter),
-                    ),
-                )
+            ) {
+                Text(stringResource(R.string.cancel_action))
             }
         }
-        if (error) item { Text(stringResource(R.string.invalid_form), color = MaterialTheme.colorScheme.error) }
     }
 }
 
 @Composable
-private fun carryOption(
-    value: String,
-    labelId: Int,
-    selectedValue: String,
-    enabled: Boolean,
-    onClick: () -> Unit,
+private fun TransactionSummary(
+    transaction: Transaction,
+    modifier: Modifier = Modifier,
 ) {
-    if (value == selectedValue) {
-        Button(onClick = onClick, enabled = enabled) { Text(stringResource(labelId)) }
-    } else {
-        OutlinedButton(onClick = onClick, enabled = enabled) { Text(stringResource(labelId)) }
-    }
-}
-
-@Composable
-private fun TransactionSummary(transaction: Transaction) {
+    val c = currentColors()
     val category = if (transaction.kind == TransactionKind.INCOME) {
         stringResource(R.string.income_title)
     } else {
@@ -1219,27 +1515,32 @@ private fun TransactionSummary(transaction: Transaction) {
         formattedAmount
     }
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(transaction.note.ifBlank { stringResource(R.string.no_note) }, style = MaterialTheme.typography.bodyLarge)
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(Tokens.Spacing.half),
+        ) {
             Text(
-                stringResource(R.string.transaction_metadata, category, transaction.account),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                text = transaction.note.ifBlank { stringResource(R.string.no_note) },
+                style = Tokens.Typography.bodyStrong.merge(TextStyle(color = c.inkPrimary)),
+            )
+            Text(
+                text = stringResource(R.string.transaction_metadata, category, transaction.account),
+                style = Tokens.Typography.caption.merge(TextStyle(color = c.inkTertiary)),
             )
         }
         Spacer(modifier = Modifier.width(Tokens.Spacing.sm))
         Text(
-            amount,
-            style = MaterialTheme.typography.titleMedium,
-            color = if (transaction.kind == TransactionKind.INCOME) {
-                MaterialTheme.colorScheme.primary
-            } else {
-                MaterialTheme.colorScheme.onSurface
-            },
+            text = amount,
+            maxLines = 2,
+            style = Tokens.Typography.numberBodyStrong.merge(
+                TextStyle(
+                    color = if (transaction.kind == TransactionKind.INCOME) c.accentText else c.inkPrimary,
+                ),
+            ),
         )
     }
 }
@@ -1296,25 +1597,29 @@ private fun latestFuelEfficiency(transactions: List<Transaction>, state: MergedS
 @Composable
 private fun formatCurrency(amount: Long): String {
     val formatted = NumberFormat.getIntegerInstance(Locale.forLanguageTag("id-ID")).format(amount)
-    return androidx.compose.ui.res.stringResource(R.string.currency_format, formatted)
+    return stringResource(R.string.currency_format, formatted)
 }
 
 @Composable
 private fun formatMilli(value: Long): String {
     val whole = value / 1_000L
     val fraction = (value % 1_000L).toString().padStart(3, '0')
-    return androidx.compose.ui.res.stringResource(R.string.decimal_format, whole, fraction)
+    return stringResource(R.string.decimal_format, whole, fraction)
 }
 
 private fun String.toInstantOrThrow() =
     OffsetDateTime.parse(this).toInstant()
+
+private fun previewState() = MergedState(
+    settings = mapOf("allowance.daily" to SettingValue.Amount(2_000_000L)),
+)
 
 @Preview(showBackground = true)
 @Composable
 private fun HomeLightPreview() {
     RuviiaTheme(darkTheme = false) {
         HomeScreen(
-            snapshot = LedgerSnapshot(emptyList(), MergedState()),
+            snapshot = LedgerSnapshot(emptyList(), previewState()),
             busy = false,
             undoAvailable = false,
             onSave = { _, _, _ -> },
@@ -1329,7 +1634,7 @@ private fun HomeLightPreview() {
 private fun HomeDarkPreview() {
     RuviiaTheme(darkTheme = true) {
         HomeScreen(
-            snapshot = LedgerSnapshot(emptyList(), MergedState()),
+            snapshot = LedgerSnapshot(emptyList(), previewState()),
             busy = false,
             undoAvailable = false,
             onSave = { _, _, _ -> },
@@ -1344,7 +1649,7 @@ private fun HomeDarkPreview() {
 private fun HomeLargeFontPreview() {
     RuviiaTheme {
         HomeScreen(
-            snapshot = LedgerSnapshot(emptyList(), MergedState()),
+            snapshot = LedgerSnapshot(emptyList(), previewState()),
             busy = false,
             undoAvailable = false,
             onSave = { _, _, _ -> },
@@ -1359,7 +1664,7 @@ private fun HomeLargeFontPreview() {
 private fun IncomeLightPreview() {
     RuviiaTheme(darkTheme = false) {
         IncomeScreen(
-            state = MergedState(),
+            state = previewState(),
             busy = false,
             undoAvailable = false,
             onSave = { _, _, _, _ -> },
@@ -1373,7 +1678,7 @@ private fun IncomeLightPreview() {
 private fun IncomeDarkPreview() {
     RuviiaTheme(darkTheme = true) {
         IncomeScreen(
-            state = MergedState(),
+            state = previewState(),
             busy = false,
             undoAvailable = false,
             onSave = { _, _, _, _ -> },
@@ -1387,11 +1692,87 @@ private fun IncomeDarkPreview() {
 private fun IncomeLargeFontPreview() {
     RuviiaTheme {
         IncomeScreen(
-            state = MergedState(),
+            state = previewState(),
             busy = false,
             undoAvailable = false,
             onSave = { _, _, _, _ -> },
             onUndo = {},
+        )
+    }
+}
+
+@Preview(name = "Riwayat terang", showBackground = true)
+@Preview(
+    name = "Riwayat gelap",
+    showBackground = true,
+    uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES,
+)
+@Preview(name = "Riwayat font besar", showBackground = true, fontScale = 1.5f)
+@Composable
+private fun HistoryScreenPreview() {
+    RuviiaTheme {
+        HistoryScreen(
+            state = previewState(),
+            busy = false,
+            onUpdate = { _, _ -> },
+            onDelete = {},
+        )
+    }
+}
+
+@Preview(name = "Dompet terang", showBackground = true)
+@Preview(
+    name = "Dompet gelap",
+    showBackground = true,
+    uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES,
+)
+@Preview(name = "Dompet font besar", showBackground = true, fontScale = 1.5f)
+@Composable
+private fun WalletScreenPreview() {
+    RuviiaTheme {
+        WalletScreen(
+            state = previewState(),
+            busy = false,
+            onTransfer = { _, _, _, _, onSaved -> onSaved() },
+            onRecount = {},
+            onAccountUpsert = { _, onSaved -> onSaved() },
+            onAccountDelete = { _, onDeleted -> onDeleted() },
+            onSetDefaultAccount = {},
+        )
+    }
+}
+
+@Preview(name = "Bensin terang", showBackground = true)
+@Preview(
+    name = "Bensin gelap",
+    showBackground = true,
+    uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES,
+)
+@Preview(name = "Bensin font besar", showBackground = true, fontScale = 1.5f)
+@Composable
+private fun FuelScreenPreview() {
+    RuviiaTheme {
+        FuelScreen(state = previewState())
+    }
+}
+
+@Preview(name = "Pengaturan terang", showBackground = true)
+@Preview(
+    name = "Pengaturan gelap",
+    showBackground = true,
+    uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES,
+)
+@Preview(name = "Pengaturan font besar", showBackground = true, fontScale = 1.5f)
+@Composable
+private fun SettingsScreenPreview() {
+    RuviiaTheme {
+        SettingsScreen(
+            state = previewState(),
+            busy = false,
+            onAmountSetting = { _, _ -> },
+            onTextSetting = { _, _ -> },
+            onFuelPrice = { _, _ -> },
+            onCategory = {},
         )
     }
 }

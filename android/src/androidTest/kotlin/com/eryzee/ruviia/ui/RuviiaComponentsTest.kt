@@ -1,0 +1,227 @@
+package com.eryzee.ruviia.ui
+
+import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import com.eryzee.ruviia.theme.RuviiaTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+
+class RuviiaComponentsTest {
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    @Test
+    fun textFieldShowsLabelErrorAndAcceptsInput() {
+        var currentValue = ""
+        composeRule.setContent {
+            RuviiaTheme {
+                var value by remember { mutableStateOf("") }
+                TextField(
+                    label = "Nominal",
+                    value = value,
+                    onValueChange = {
+                        value = it
+                        currentValue = it
+                    },
+                    error = "Wajib diisi",
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Nominal").assertIsDisplayed()
+        composeRule.onNodeWithText("Wajib diisi").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Nominal")
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Error))
+            .assert(hasSetTextAction())
+            .performTextInput("15000")
+        composeRule.runOnIdle {
+            assertEquals("15000", currentValue)
+        }
+    }
+
+    @Test
+    fun segmentedControlExposesSelectedStateAndUpdates() {
+        var selected = "out"
+        composeRule.setContent {
+            RuviiaTheme {
+                var value by remember { mutableStateOf("out") }
+                SegmentedControl(
+                    label = "Jenis transaksi",
+                    options = listOf(
+                        SegmentOption("out", "Keluar"),
+                        SegmentOption("in", "Masuk"),
+                    ),
+                    value = value,
+                    onValueChange = {
+                        value = it
+                        selected = it
+                    },
+                )
+            }
+        }
+
+        composeRule.onNodeWithContentDescription("Keluar").assertIsSelected()
+        composeRule.onNodeWithContentDescription("Masuk").performClick()
+        composeRule.onNodeWithContentDescription("Masuk").assertIsSelected()
+        composeRule.runOnIdle {
+            assertEquals("in", selected)
+        }
+    }
+
+    @Test
+    fun confirmDialogShowsActions() {
+        var dismissed = false
+        var confirmed = false
+        composeRule.setContent {
+            RuviiaTheme {
+                ConfirmDialog(
+                    title = "Hapus transaksi?",
+                    description = "Tindakan ini tidak dapat dibatalkan.",
+                    confirmLabel = "Hapus",
+                    dismissLabel = "Batal",
+                    onDismiss = { dismissed = true },
+                    onConfirm = { confirmed = true },
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Hapus transaksi?").assertIsDisplayed()
+        composeRule.onNodeWithText("Tindakan ini tidak dapat dibatalkan.").assertIsDisplayed()
+        composeRule.onNodeWithText("Batal").performClick()
+        composeRule.onNodeWithText("Hapus").performClick()
+        composeRule.runOnIdle {
+            assertTrue(dismissed)
+            assertTrue(confirmed)
+        }
+    }
+
+    @Test
+    fun disabledButtonIsNotEnabled() {
+        composeRule.setContent {
+            RuviiaTheme {
+                Button(onClick = {}, enabled = false) {
+                    Text("Kirim")
+                }
+            }
+        }
+
+        composeRule.onNodeWithText("Kirim").assertIsNotEnabled()
+    }
+
+    @Test
+    fun bottomNavDisplaysSlotsAndTriggersSelectAndMore() {
+        var selectedId = "home"
+        var moreOpened = false
+        composeRule.setContent {
+            RuviiaTheme {
+                var active by remember { mutableStateOf("home") }
+                BottomNav(
+                    items = listOf(
+                        BottomNavItem("home", "Beranda", icon = { Text("H") }),
+                        BottomNavItem("income", "Pemasukan", icon = { Text("P") }),
+                        BottomNavItem("history", "Riwayat", icon = { Text("R") }),
+                        BottomNavItem("wallet", "Dompet", icon = { Text("D") }),
+                    ),
+                    activeId = active,
+                    onSelect = {
+                        active = it
+                        selectedId = it
+                    },
+                    onOpenMore = { moreOpened = true },
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Beranda").assertIsSelected()
+        composeRule.onNodeWithText("Pemasukan").assertIsDisplayed()
+        composeRule.onNodeWithText("Riwayat").performClick()
+        composeRule.onNodeWithText("Riwayat").assertIsSelected()
+        composeRule.onNodeWithText("Dompet").assertIsDisplayed()
+        composeRule.onNodeWithText("Lainnya").performClick()
+        composeRule.runOnIdle {
+            assertEquals("history", selectedId)
+            assertTrue(moreOpened)
+        }
+    }
+
+    @Test
+    fun sheetAndNavItemDisplayContentAndCloseOnSelect() {
+        var clickedItem = false
+        composeRule.setContent {
+            RuviiaTheme {
+                var open by remember { mutableStateOf(true) }
+                Sheet(
+                    open = open,
+                    onOpenChange = { open = it },
+                    title = "Menu lainnya",
+                ) {
+                    NavItem(
+                        label = "Bensin",
+                        onClick = {
+                            clickedItem = true
+                            open = false
+                        },
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithText("Menu lainnya").assertIsDisplayed()
+        composeRule.onNodeWithText("Bensin").performClick()
+        composeRule.onNodeWithText("Menu lainnya").assertDoesNotExist()
+        composeRule.runOnIdle {
+            assertTrue(clickedItem)
+        }
+    }
+
+    @Test
+    fun toastBannerDisplaysTitleAndRunsAction() {
+        var actionTriggered = false
+        var dismissed = false
+        composeRule.mainClock.autoAdvance = false
+        try {
+            composeRule.setContent {
+                RuviiaTheme {
+                    ToastBanner(
+                        toast = ToastMessage(
+                            id = 1L,
+                            title = "Tersimpan",
+                            description = "Rp 15.000",
+                            tone = ToastTone.Success,
+                            actionLabel = "Urungkan",
+                            onAction = { actionTriggered = true },
+                        ),
+                        onDismiss = { dismissed = true },
+                    )
+                }
+            }
+
+            composeRule.mainClock.advanceTimeBy(300L)
+            composeRule.onNodeWithText("Tersimpan").assertIsDisplayed()
+            composeRule.onNodeWithText("Urungkan").performClick()
+            composeRule.runOnIdle {
+                assertTrue(actionTriggered)
+                assertTrue(dismissed)
+            }
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
+    }
+}

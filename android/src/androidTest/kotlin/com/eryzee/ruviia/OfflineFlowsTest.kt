@@ -5,8 +5,10 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -69,7 +71,7 @@ class OfflineFlowsTest {
         scenario = ActivityScenario.launch(MainActivity::class.java)
 
         waitForEnabledNode("Catat pengeluaran")
-        composeRule.onNodeWithText("Catat pengeluaran").performTextInput("bakso 15rb @bca")
+        composeRule.onNodeWithContentDescription("Catat pengeluaran").performTextInput("bakso 15rb @bca")
 
         composeRule.waitForIdle()
         waitForEnabledNode("Simpan")
@@ -80,7 +82,7 @@ class OfflineFlowsTest {
 
         composeRule.onNodeWithText("Dompet").performClick()
         scrollWalletToBottom()
-        composeRule.onNodeWithText("Jumlah tunai sekarang").performTextInput("5000")
+        composeRule.onNodeWithContentDescription("Jumlah tunai sekarang").performTextInput("5000")
         composeRule.onNodeWithText("Catat selisih tunai").performScrollTo().performClick()
         composeRule.onNodeWithTag("wallet_screen_list")
             .performScrollToNode(hasText("Saldo tunai tercatat", substring = true))
@@ -108,7 +110,7 @@ class OfflineFlowsTest {
     fun readyHomeToQuickSaveMeetsTwoSecondTarget() {
         waitForEnabledNode("Catat pengeluaran")
         val homeReadyAt = SystemClock.elapsedRealtime()
-        composeRule.onNodeWithText("Catat pengeluaran").performTextInput("bakso 15rb")
+        composeRule.onNodeWithContentDescription("Catat pengeluaran").performTextInput("bakso 15rb")
         val entryEnteredAt = SystemClock.elapsedRealtime()
 
         composeRule.waitForIdle()
@@ -307,8 +309,8 @@ class OfflineFlowsTest {
         composeRule.onNode(hasText("Pemasukan") and hasClickAction()).performClick()
         composeRule.onNodeWithText("Tunai · Tunai").performClick()
         composeRule.onNodeWithTag("account-option-bank-mandiri").performClick()
-        composeRule.onNodeWithText("Nominal pemasukan (rupiah)").performTextInput("150000")
-        composeRule.onNodeWithText("Catatan (opsional)").performTextInput("Saldo awal")
+        composeRule.onNodeWithContentDescription("Nominal pemasukan (rupiah)").performTextInput("150000")
+        composeRule.onNodeWithContentDescription("Catatan (opsional)").performTextInput("Saldo awal")
         composeRule.onNodeWithText("Simpan pemasukan").performClick()
 
         composeRule.onNodeWithText("Dompet").performClick()
@@ -340,7 +342,7 @@ class OfflineFlowsTest {
             .performScrollToNode(hasText("Transfer antar akun"))
         composeRule.onNodeWithText("Tunai · Tunai").performScrollTo().performClick()
         composeRule.onNodeWithTag("account-option-bank-mandiri").performClick()
-        composeRule.onNodeWithText("Nominal (rupiah)").performTextInput("25000")
+        composeRule.onNodeWithContentDescription("Nominal (rupiah)").performTextInput("25000")
         composeRule.onNodeWithText("Simpan transfer").performScrollTo().performClick()
 
         composeRule.waitUntil(timeoutMillis = 2_000L) {
@@ -365,8 +367,8 @@ class OfflineFlowsTest {
         }
         composeRule.onNodeWithText("Dompet").performClick()
         composeRule.onNodeWithText("Tambah akun").performClick()
-        composeRule.onNodeWithText("Nama akun").performTextInput("GoPay")
-        composeRule.onNodeWithText("Alias akun").performTextInput("gopay")
+        composeRule.onNodeWithContentDescription("Nama akun").performTextInput("GoPay")
+        composeRule.onNodeWithContentDescription("Alias akun").performTextInput("gopay")
         composeRule.onNodeWithText("E-wallet").performClick()
         composeRule.onNodeWithText("Simpan").performClick()
         composeRule.onNodeWithText("Jadikan default").performClick()
@@ -376,7 +378,7 @@ class OfflineFlowsTest {
             composeRule.onAllNodesWithText("Sumber default: GoPay").fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithText("Tunai").performClick()
-        val input = composeRule.onNodeWithText("Catat pengeluaran")
+        val input = composeRule.onNodeWithContentDescription("Catat pengeluaran")
         input.performTextInput("kopi 25rb @gopya")
         composeRule.onNodeWithText("Simpan").performClick()
         composeRule.waitUntil(timeoutMillis = 2_000L) {
@@ -408,7 +410,7 @@ class OfflineFlowsTest {
         composeRule.waitUntil(timeoutMillis = 2_000L) {
             composeRule.onAllNodesWithText("Catat pengeluaran").fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithText("Catat pengeluaran").performTextInput("barang-unik 7rb")
+        composeRule.onNodeWithContentDescription("Catat pengeluaran").performTextInput("barang-unik 7rb")
 
         composeRule.waitUntil(timeoutMillis = 2_000L) {
             composeRule.onAllNodesWithText(
@@ -450,7 +452,11 @@ class OfflineFlowsTest {
 
     private fun waitForEnabledNode(text: String) {
         composeRule.waitUntil(timeoutMillis = 2_000L) {
-            composeRule.onAllNodesWithText(text).fetchSemanticsNodes().any { node ->
+            val describedNodes = composeRule.onAllNodesWithContentDescription(text).fetchSemanticsNodes()
+            val nodes = if (describedNodes.isNotEmpty()) describedNodes else {
+                composeRule.onAllNodesWithText(text).fetchSemanticsNodes()
+            }
+            nodes.any { node ->
                 !node.config.contains(SemanticsProperties.Disabled)
             }
         }
