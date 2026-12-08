@@ -82,7 +82,7 @@ class OfflineFlowsTest {
 
         composeRule.onNodeWithText("Dompet").performClick()
         scrollWalletToBottom()
-        composeRule.onNodeWithText("Jumlah tunai sekarang").performTextInput("5000")
+        composeRule.onNodeWithContentDescription("Jumlah tunai sekarang").performTextInput("5000")
         composeRule.onNodeWithText("Catat selisih tunai").performScrollTo().performClick()
         composeRule.onNodeWithTag("wallet_screen_list")
             .performScrollToNode(hasText("Saldo tunai tercatat", substring = true))

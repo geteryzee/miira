@@ -498,7 +498,13 @@ private fun AccountDropdown(
     Select(
         label = label,
         selectedValue = selectedAccountId,
-        options = accounts.map { account -> SelectOption(account.id, accountOptionLabel(account)) },
+        options = accounts.map { account ->
+            SelectOption(
+                value = account.id,
+                label = accountOptionLabel(account),
+                testTag = "account-option-${account.id}",
+            )
+        },
         disabled = enabled.not(),
         onSelected = onSelected,
     )

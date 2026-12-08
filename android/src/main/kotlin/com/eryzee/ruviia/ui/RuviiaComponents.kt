@@ -87,6 +87,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -409,6 +410,8 @@ fun Input(
     keyboardActions: KeyboardActions = KeyboardActions.Default,
     visualTransformation: VisualTransformation = VisualTransformation.None,
     singleLine: Boolean = true,
+    contentDescription: String? = null,
+    errorMessage: String? = null,
     placeholder: (@Composable () -> Unit)? = null,
 ) {
     val interaction = remember { MutableInteractionSource() }
@@ -510,7 +513,16 @@ fun Input(
                 BasicTextField(
                     value = value,
                     onValueChange = onValueChange,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .weight(1f)
+                        .semantics {
+                            if (!contentDescription.isNullOrBlank()) {
+                                this.contentDescription = contentDescription
+                            }
+                            if (!errorMessage.isNullOrBlank()) {
+                                error(errorMessage)
+                            }
+                        },
                     enabled = enabled,
                     singleLine = singleLine,
                     keyboardOptions = keyboardOptions,
@@ -571,6 +583,8 @@ fun TextField(
     keyboardActions: KeyboardActions = KeyboardActions.Default,
     visualTransformation: VisualTransformation = VisualTransformation.None,
     singleLine: Boolean = true,
+    contentDescription: String? = null,
+    errorMessage: String? = null,
     placeholder: (@Composable () -> Unit)? = null,
 ) {
     val c = currentColors()
@@ -600,6 +614,8 @@ fun TextField(
             keyboardActions = keyboardActions,
             visualTransformation = visualTransformation,
             singleLine = singleLine,
+            contentDescription = label,
+            errorMessage = error,
             placeholder = placeholder,
         )
         val message = error ?: hint
@@ -1141,6 +1157,7 @@ data class SelectOption<T>(
     val description: String? = null,
     val icon: (@Composable () -> Unit)? = null,
     val disabled: Boolean = false,
+    val testTag: String? = null,
 )
 
 data class SelectGroup<T>(
@@ -1359,6 +1376,13 @@ fun <T> Select(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .defaultMinSize(minHeight = Tokens.Interaction.touchTargetAndroid)
+                                        .then(
+                                            if (!option.testTag.isNullOrBlank()) {
+                                                Modifier.testTag(option.testTag)
+                                            } else {
+                                                Modifier
+                                            }
+                                        )
                                         .clip(shape)
                                         .then(
                                             if (selected || (itemPressed && !option.disabled)) {
