@@ -10,6 +10,16 @@
     <string name="nav_wallet">Dompet</string>
     <string name="nav_fuel">Bensin</string>
     <string name="nav_settings">Atur</string>
+    <string name="nav_more">Lainnya</string>
+    <string name="nav_more_title">Menu lainnya</string>
+    <string name="nav_bar_label">Navigasi utama</string>
+    <string name="sheet_close">Tutup panel</string>
+    <string name="spinner_loading">Memuat</string>
+    <string name="toast_dismiss">Tutup notifikasi</string>
+    <string name="toast_saved">Tersimpan</string>
+    <string name="toast_updated">Perubahan tersimpan</string>
+    <string name="toast_deleted">Dihapus</string>
+    <string name="toast_undone">Transaksi diurungkan</string>
     <string name="home_title">Hari ini</string>
     <string name="allowance_remaining">Sisa jatah hari ini</string>
     <string name="allowance_summary">Jatah %1$s  •  carry %2$s  •  terpakai %3$s</string>
@@ -118,4 +128,15 @@
     <string name="load_error">Data lokal tidak dapat dibaca.</string>
     <string name="retry_action">Coba lagi</string>
     <string name="unspecified_error">Kesalahan tanpa keterangan.</string>
+    <string name="category_filter_all">Semua</string>
+    <string name="category_filter_daily">Harian</string>
+    <string name="category_filter_other">Non-harian</string>
+    <string name="category_search_placeholder">Cari kategori atau kata kunci</string>
+    <string name="category_summary">%1$d kategori</string>
+    <string name="category_empty_filtered">Tidak ada kategori yang cocok.</string>
+    <string name="category_badge_daily">Harian</string>
+    <string name="category_badge_non_daily">Non-harian</string>
+    <string name="category_edit_title">Ubah kategori</string>
+    <string name="category_add_title">Tambah kategori</string>
+    <string name="fuel_efficiency_dash">—</string>
 </resources>
