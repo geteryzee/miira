@@ -2,7 +2,7 @@
 
 > Diperbarui oleh Eryzee (atau disusun coordinator lalu ditempel ulang) setiap kali status berubah. File ini disimpan di repo dan di knowledge Project coordinator.
 
-**Terakhir diperbarui:** 2026-12-08
+**Terakhir diperbarui:** 2026-12-09
 
 ## Milestone saat ini
 
@@ -15,7 +15,7 @@
 | M2 Android offline | Selesai | Pemilik memverifikasi M2 selesai |
 | M2.5 Penyempurnaan UI Android | Selesai | Tahap 5a–5f selesai (cakupan ponsel); 20 tes instrumentasi di SM-A515F, `font_scale 1.5`, `:core:allTests`, `web` build/tsc, `generate.mjs --check`, audit Material3 0 temuan, dan `privacy-check` P1–P7 lulus. Layar lebar/tablet (`CmsShell`/`Sidebar`) & `DockedSheet` ditunda (`docs/UI-PARITY-M2.5.md`) |
 | M3 Rilis pribadi | Selesai | Pipeline CI `.github/workflows/release.yml`, signing aman di `android/build.gradle.kts`, `CHANGELOG.md`, `docs/RELEASING.md`; rilis `v0.1.0` (`versionCode` `10099`) terbit di GitHub Releases dengan `ruviia-v0.1.0.apk`, `web-ui-v0.1.0.zip`, dan `checksums.txt`, serta terverifikasi `sha256sum` + `apksigner` v2 |
-| Pakai sendiri ≥ 2 minggu | Sedang berjalan | Uji harian sejak `v0.0.1-test` & upgrade in-place `v0.1.0` berhasil tanpa uninstall; temuan awal di `#9`–`#16` dan patch `v0.1.1` (`#9`–`#13`, `#18`–`#20`) dikerjakan di `fix/v0.1.1-dogfooding` |
+| Pakai sendiri ≥ 2 minggu | Sedang berjalan | Uji harian sejak `v0.0.1-test` & upgrade in-place `v0.1.0` berhasil tanpa uninstall; temuan awal di `#9`–`#16`; patch `v0.1.1` (milestone GitHub `v0.1.1`: `#9`–`#13`, `#18`–`#20`, `#25`–`#28`, `#32`, dan ADR-022) dikerjakan di `fix/v0.1.1-dogfooding` |
 | M4–M12 | Belum mulai | |
 
 ## Pertanyaan terbuka (PRD §11)
@@ -43,8 +43,11 @@
 ## Catatan & masalah terbuka
 
 - [x] **Saldo akun negatif:** Pencatatan pengeluaran, transfer antar dompet, maupun pengeditan transaksi yang menyebabkan saldo dompet sumber berkurang menjadi negatif ditolak sebelum event disimpan (`ADR-021`, `#20`; `saldo == nominal` tetap diizinkan dan `EventMerger` tetap toleran replay/sync historis).
+- [ ] **Pengguna baru buntu di input pertama:** dengan data kosong, pengeluaran pertama ditolak karena saldo Rp 0 tanpa jalan keluar, dan carry dihitung sejak transaksi pertama. Diputuskan di `ADR-022` (onboarding saldo awal, aksi penyesuaian saat saldo kurang, titik mulai carry `allowance.startDate`); implementasi untuk `v0.1.1` belum dikerjakan.
 
 ## Log perubahan status
+
+- 2026-12-09: `ADR-022` (onboarding saldo awal dan penyesuaian saat saldo kurang) disetujui pengelola dan berstatus Terkunci; PRD F2, F3, dan §10 diperbarui. Cakupan rilis `v0.1.1` ditetapkan: seluruh issue milestone `v0.1.1` (`#9`–`#13`, `#18`–`#20`, `#25`–`#28`, `#32`) plus implementasi `ADR-022`.
 
 - 2026-12-08: Perbaikan pra-rilis `v0.1.1` (`#18`, `#19`, `#20`): pemilih `Combobox` Sumber dana & Kategori di Ubah transaksi, penanganan IME/edge-to-edge modal `Dialog`/`Sheet`, dan validasi saldo dompet tidak boleh negatif (`ADR-021`) di `fix/v0.1.1-dogfooding`.
 

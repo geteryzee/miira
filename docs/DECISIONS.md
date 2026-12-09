@@ -130,8 +130,56 @@ Setiap keputusan yang mengubah arah proyek dicatat di sini. Format: konteks → 
 **Konsekuensi:** Perubahan disimpan melalui event `category.upserted` yang sudah ada, sehingga format sync tidak berubah. Semua transaksi yang memakai ID tersebut mengikuti nama dan aturan kategori terbaru.
 
 ## ADR-021 — Validasi saldo dompet tidak boleh negatif
-**Status:** Terkunci (2026-12-08)
+**Status:** Terkunci (2026-12-08). Konsekuensi diperbarui oleh ADR-022 (2026-12-09).
 **Konteks:** Sebelumnya hanya transfer yang direncanakan mencegah saldo sumber menjadi negatif, sementara pengeluaran dari Beranda masih dapat disimpan saat saldo dompet kurang atau nol sehingga saldo menjadi minus. Hasil pemakaian harian membutuhkan perlindungan agar baik pengeluaran, transfer, maupun pengeditan transaksi tidak pernah membuat saldo dompet menjadi negatif.
 **Keputusan:** Pencatatan pengeluaran baru, transfer antar dompet, serta perubahan nominal/akun transaksi di UI dan repository ditolak sebelum event ditulis bila saldo dompet terdampak akan berkurang menjadi negatif. Batas pas (`saldo == nominal`, menghasilkan sisa `Rp 0`) tetap diizinkan. Untuk pengeditan pengeluaran lama atau data historis yang sudah bersaldo negatif, perubahan yang tidak memperburuk defisit saldo (misalnya koreksi kategori/catatan atau mengecilkan nominal pada akun yang sama) tetap diizinkan. `EventMerger` tetap toleran saat memutar ulang event historis atau menggabungkan sinkronisasi antarperangkat agar tidak ada data tersimpan yang hilang.
 **Alternatif ditolak:** Tetap membiarkan pengeluaran menghasilkan saldo minus (menyembunyikan lupa input saldo awal/pemasukan dan membuat saldo dompet tidak akurat); memblokir replay event saat `EventMerger.merge()` (berisiko merusak kompatibilitas data historis dan merge deterministik multi-perangkat).
 **Konsekuensi:** Pengguna perlu mencatat saldo awal atau pemasukan terlebih dahulu (lewat layar Pemasukan) atau memilih dompet lain yang saldonya mencukupi sebelum mencatat pengeluaran atau transfer. Tidak ada perubahan bentuk event atau `formatVersion` di `docs/SYNC-FORMAT.md`.
+
+## ADR-022 — Onboarding saldo awal dan penyesuaian saat saldo kurang
+**Status:** Terkunci (2026-12-09). ADR ini mengubah konsekuensi ADR-021; aturan "saldo dompet tidak boleh negatif" tetap berlaku.
+**Konteks:** ADR-021 menolak pengeluaran yang membuat saldo dompet negatif. Uji `v0.1.1` di perangkat (SM-A515F, data kosong) menunjukkan tiga masalah:
+1. Input pertama `bakso 15rb` ditolak dengan pesan "Saldo Tunai tidak mencukupi (tersisa Rp 0)". Layar itu tidak menawarkan jalan keluar; pengguna harus menebak bahwa saldo awal diisi lewat layar Pemasukan.
+2. Jatah harian bawaan Rp 0, sehingga setelah pengeluaran pertama angka utama langsung menjadi "Rp -15.000".
+3. Carry dihitung sejak transaksi pertama memakai jatah dasar yang berlaku sekarang. Pengguna yang baru mengisi jatah setelah beberapa minggu mendapat carry yang sangat besar (terkait `#28`).
+
+Masalah 1 dan 2 bertentangan dengan PRD §4 butir 1 (input ≤ 2 detik) dan butir 5 (lupa mencatat tidak dihukum). Di sisi lain, alasan ADR-021 tetap benar: saldo dompet yang negatif membuat pembukuan tidak akurat.
+**Keputusan:**
+1. **Onboarding satu layar saat aplikasi pertama dibuka.** Layar ini tampil bila log event lokal masih kosong dan pengguna belum melewatinya. Isinya:
+   - "Uang tunai di dompet sekarang" (boleh 0).
+   - Akun lain (opsional, boleh lebih dari satu): nama, jenis, dan saldo sekarang.
+   - Jatah harian (opsional).
+   - Tombol **Mulai** dan **Lewati**.
+
+   Hasilnya disimpan memakai event yang sudah ada: `account.upserted` untuk tiap akun baru; `tx.created` berjenis `income` dengan kategori `saldo-awal` untuk tiap akun yang saldonya lebih dari 0 (ADR-017); serta `setting.changed` untuk `allowance.daily` dan `allowance.startDate`. Penanda "onboarding sudah dilewati" disimpan di metadata lokal perangkat, bukan sebagai event, sehingga tidak ikut tersinkron.
+2. **Jaring pengaman saat saldo kurang.** Berlaku untuk pengeluaran baru (Beranda) dan perubahan transaksi (Riwayat). Penolakan tanpa jalan keluar diganti pesan yang menyebut kekurangannya, disertai satu aksi:
+   > Saldo Tunai kurang Rp 15.000. **[Catat sebagai saldo tak tercatat & simpan]**
+
+   Aksi ini menulis dua event dalam satu transaksi database:
+   - `tx.created` berjenis `income` sebesar kekurangan, dengan kategori `tunai-tak-tercatat` untuk akun tunai (sama dengan hasil hitung ulang tunai, PRD F3) atau `penyesuaian-saldo` untuk akun lain, dan catatan otomatis.
+   - Pengeluarannya sendiri.
+
+   Bila pengguna tidak menekan aksi itu, pengeluaran tetap tidak disimpan (ADR-021).
+3. **Transfer tetap ditolak** bila saldo akun sumber kurang, tanpa jaring pengaman. Transfer dari akun yang kosong hampir selalu berarti salah pilih akun.
+4. **Titik mulai carry.** Bila `allowance.startDate` ada, carry dihitung mulai tanggal itu, bukan sejak transaksi pertama. Bila belum ada (data lama), perilaku saat ini dipertahankan. `allowance.startDate` diisi saat onboarding, atau saat pengguna menyimpan jatah harian di Pengaturan dan key ini belum ada (tanggal hari itu), sehingga data lama juga mendapat titik mulai. Aturan carry tidak berubah (PRD F2): pengeluaran yang melebihi jatah hari ini mengurangi jatah hari berikutnya, dan sisa jatah menambahnya. Pengguna tetap bisa mematikan atau membatasi carry di Pengaturan.
+5. **Kategori sistem.** `saldo-awal`, `penyesuaian-saldo`, dan `tunai-tak-tercatat` tidak masuk jatah harian dan tidak ditawarkan di pemilih kategori pengeluaran. Pemasukan berkategori sistem tidak dihitung sebagai pemasukan pada ringkasan per periode (`#21`).
+
+**Alternatif ditolak:**
+- *Mengizinkan saldo negatif lagi (membatalkan ADR-021):* pembukuan dompet kembali tidak akurat.
+- *Mempertahankan ADR-021 apa adanya:* pengguna baru buntu di input pertama.
+- *Onboarding wajib tanpa Lewati:* menambah hambatan sebelum input pertama.
+- *Menyimpan dengan peringatan dan membiarkan saldo negatif:* saldo tetap tidak akurat; peringatan mudah diabaikan.
+- *Penyesuaian otomatis tanpa konfirmasi:* menyembunyikan salah input, misalnya salah memilih dompet.
+- *Jenis event baru untuk saldo awal (mis. `account.opened`):* menambah jenis event padahal event yang ada sudah cukup.
+
+**Konsekuensi:**
+- Tidak ada jenis event baru, tidak ada perubahan arti atau tipe field, dan `formatVersion` tetap. Yang bertambah hanya key setting `allowance.startDate` dan ID kategori sistem `saldo-awal` serta `penyesuaian-saldo`. Klien lama membacanya sebagai setting atau kategori yang tidak dikenal, tanpa error (`docs/SYNC-FORMAT.md` §7).
+- Jalur input normal tidak berubah. Satu ketukan tambahan hanya muncul saat saldo kurang.
+- Perhitungan kekurangan, pembentukan pasangan event penyesuaian + pengeluaran, dan aturan titik mulai carry ditempatkan di `core/` beserta test, agar web (M5) memakai logika yang sama.
+- `EventMerger` tetap toleran terhadap saldo negatif hasil replay atau sync antar perangkat (sama seperti ADR-021).
+- Saat sync aktif (M4), perangkat baru yang log lokalnya kosong akan menampilkan onboarding sebelum data tersinkron. M4 perlu menambahkan pilihan "Pulihkan dari Google Drive" di layar onboarding.
+- Dokumen yang ikut diperbarui:
+  - PRD §10: tambah layar Onboarding.
+  - PRD F2: titik mulai carry.
+  - PRD F3: jaring pengaman saldo kurang.
+  - `docs/STATUS.md`: catatan saldo negatif.
