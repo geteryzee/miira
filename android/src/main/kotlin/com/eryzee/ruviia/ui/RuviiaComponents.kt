@@ -53,6 +53,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.KeyboardActionHandler
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
@@ -79,6 +83,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -437,6 +442,149 @@ fun Input(
     placeholder: (@Composable () -> Unit)? = null,
 ) {
     val interaction = remember { MutableInteractionSource() }
+    InputFrame(
+        modifier = modifier,
+        size = size,
+        shape = shape,
+        numeric = numeric,
+        invalid = invalid,
+        enabled = enabled,
+        interaction = interaction,
+        iconStart = iconStart,
+        trailing = trailing,
+    ) { textStyle, placeholderStyle, cursorBrush ->
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            modifier = Modifier
+                .weight(1f)
+                .inputSemantics(contentDescription, errorMessage),
+            enabled = enabled,
+            singleLine = singleLine,
+            keyboardOptions = keyboardOptions,
+            keyboardActions = keyboardActions,
+            visualTransformation = visualTransformation,
+            interactionSource = interaction,
+            textStyle = textStyle,
+            cursorBrush = cursorBrush,
+        ) { innerTextField ->
+            InputDecoration(
+                showPlaceholder = value.isEmpty(),
+                placeholderStyle = placeholderStyle,
+                placeholder = placeholder,
+                innerTextField = innerTextField,
+            )
+        }
+    }
+}
+
+/**
+ * Varian [Input] berbasis [TextFieldState] dengan tampilan identik. Dipakai bila kolom perlu
+ * `KeyboardOptions(showKeyboardOnFocus = false)`, yang hanya dihormati BasicTextField berbasis
+ * state (mis. input cepat Beranda: fokus saat dibuka, keyboard muncul setelah diketuk, #12).
+ */
+@Composable
+fun Input(
+    state: TextFieldState,
+    modifier: Modifier = Modifier,
+    size: ButtonSize = ButtonSize.Medium,
+    shape: ButtonShape = ButtonShape.Default,
+    numeric: Boolean = false,
+    invalid: Boolean = false,
+    enabled: Boolean = true,
+    iconStart: (@Composable () -> Unit)? = null,
+    trailing: (@Composable () -> Unit)? = null,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    onKeyboardAction: KeyboardActionHandler? = null,
+    singleLine: Boolean = true,
+    contentDescription: String? = null,
+    errorMessage: String? = null,
+    placeholder: (@Composable () -> Unit)? = null,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    InputFrame(
+        modifier = modifier,
+        size = size,
+        shape = shape,
+        numeric = numeric,
+        invalid = invalid,
+        enabled = enabled,
+        interaction = interaction,
+        iconStart = iconStart,
+        trailing = trailing,
+    ) { textStyle, placeholderStyle, cursorBrush ->
+        BasicTextField(
+            state = state,
+            modifier = Modifier
+                .weight(1f)
+                .inputSemantics(contentDescription, errorMessage),
+            enabled = enabled,
+            textStyle = textStyle,
+            keyboardOptions = keyboardOptions,
+            onKeyboardAction = onKeyboardAction,
+            lineLimits = if (singleLine) TextFieldLineLimits.SingleLine else TextFieldLineLimits.Default,
+            interactionSource = interaction,
+            cursorBrush = cursorBrush,
+            decorator = { innerTextField ->
+                InputDecoration(
+                    showPlaceholder = state.text.isEmpty(),
+                    placeholderStyle = placeholderStyle,
+                    placeholder = placeholder,
+                    innerTextField = innerTextField,
+                )
+            },
+        )
+    }
+}
+
+private fun Modifier.inputSemantics(contentDescription: String?, errorMessage: String?): Modifier =
+    semantics {
+        if (!contentDescription.isNullOrBlank()) {
+            this.contentDescription = contentDescription
+        }
+        if (!errorMessage.isNullOrBlank()) {
+            error(errorMessage)
+        }
+    }
+
+@Composable
+private fun InputDecoration(
+    showPlaceholder: Boolean,
+    placeholderStyle: TextStyle,
+    placeholder: (@Composable () -> Unit)?,
+    innerTextField: @Composable () -> Unit,
+) {
+    val c = currentColors()
+    Box(
+        modifier = Modifier.fillMaxWidth(),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        if (placeholder != null && showPlaceholder) {
+            CompositionLocalProvider(
+                LocalTextStyle provides placeholderStyle,
+                LocalContentColor provides c.inkTertiary,
+            ) {
+                placeholder()
+            }
+        }
+        innerTextField()
+    }
+}
+
+/** Bingkai bersama kedua varian [Input]: tepi, ring fokus, bayangan well, ikon, dan gaya teks. */
+@Composable
+private fun InputFrame(
+    modifier: Modifier,
+    size: ButtonSize,
+    shape: ButtonShape,
+    numeric: Boolean,
+    invalid: Boolean,
+    enabled: Boolean,
+    interaction: MutableInteractionSource,
+    iconStart: (@Composable () -> Unit)?,
+    trailing: (@Composable () -> Unit)?,
+    field: @Composable RowScope.(textStyle: TextStyle, placeholderStyle: TextStyle, cursorBrush: Brush) -> Unit,
+) {
     val focused by interaction.collectIsFocusedAsState()
     val hovered by interaction.collectIsHoveredAsState()
     val c = currentColors()
@@ -532,43 +680,7 @@ fun Input(
                         }
                     }
                 }
-                BasicTextField(
-                    value = value,
-                    onValueChange = onValueChange,
-                    modifier = Modifier
-                        .weight(1f)
-                        .semantics {
-                            if (!contentDescription.isNullOrBlank()) {
-                                this.contentDescription = contentDescription
-                            }
-                            if (!errorMessage.isNullOrBlank()) {
-                                error(errorMessage)
-                            }
-                        },
-                    enabled = enabled,
-                    singleLine = singleLine,
-                    keyboardOptions = keyboardOptions,
-                    keyboardActions = keyboardActions,
-                    visualTransformation = visualTransformation,
-                    interactionSource = interaction,
-                    textStyle = textEntry.merge(TextStyle(color = textColor)),
-                    cursorBrush = SolidColor(c.accent),
-                ) { innerTextField ->
-                    Box(
-                        modifier = Modifier.fillMaxWidth(),
-                        contentAlignment = Alignment.CenterStart,
-                    ) {
-                        if (placeholder != null && value.isEmpty()) {
-                            CompositionLocalProvider(
-                                LocalTextStyle provides textEntry,
-                                LocalContentColor provides c.inkTertiary,
-                            ) {
-                                placeholder()
-                            }
-                        }
-                        innerTextField()
-                    }
-                }
+                field(textEntry.merge(TextStyle(color = textColor)), textEntry, SolidColor(c.accent))
                 trailing?.let {
                     Box(
                         modifier = Modifier.size(Tokens.Interaction.iconSm),
@@ -609,19 +721,14 @@ fun TextField(
     errorMessage: String? = null,
     placeholder: (@Composable () -> Unit)? = null,
 ) {
-    val c = currentColors()
-    val isError = error != null || invalid
-
-    Column(
+    TextFieldLayout(
+        label = label,
         modifier = modifier,
-        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(Tokens.Spacing.iconGap),
-    ) {
-        Text(
-            text = label,
-            style = Tokens.Typography.label.merge(
-                TextStyle(color = if (!enabled) c.inkDisabled else if (isError) c.danger else c.inkSecondary),
-            ),
-        )
+        hint = hint,
+        error = error,
+        invalid = invalid,
+        enabled = enabled,
+    ) { isError ->
         Input(
             value = value,
             onValueChange = onValueChange,
@@ -640,6 +747,81 @@ fun TextField(
             errorMessage = error,
             placeholder = placeholder,
         )
+    }
+}
+
+/** Varian [TextField] berbasis [TextFieldState]; lihat varian [Input] yang sama. */
+@Composable
+fun TextField(
+    label: String,
+    state: TextFieldState,
+    modifier: Modifier = Modifier,
+    hint: String? = null,
+    error: String? = null,
+    size: ButtonSize = ButtonSize.Medium,
+    shape: ButtonShape = ButtonShape.Default,
+    numeric: Boolean = false,
+    invalid: Boolean = false,
+    enabled: Boolean = true,
+    iconStart: (@Composable () -> Unit)? = null,
+    trailing: (@Composable () -> Unit)? = null,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    onKeyboardAction: KeyboardActionHandler? = null,
+    singleLine: Boolean = true,
+    placeholder: (@Composable () -> Unit)? = null,
+) {
+    TextFieldLayout(
+        label = label,
+        modifier = modifier,
+        hint = hint,
+        error = error,
+        invalid = invalid,
+        enabled = enabled,
+    ) { isError ->
+        Input(
+            state = state,
+            size = size,
+            shape = shape,
+            numeric = numeric,
+            invalid = isError,
+            enabled = enabled,
+            iconStart = iconStart,
+            trailing = trailing,
+            keyboardOptions = keyboardOptions,
+            onKeyboardAction = onKeyboardAction,
+            singleLine = singleLine,
+            contentDescription = label,
+            errorMessage = error,
+            placeholder = placeholder,
+        )
+    }
+}
+
+/** Label di atas, kolom, lalu pesan error/hint di bawah: dipakai kedua varian [TextField]. */
+@Composable
+private fun TextFieldLayout(
+    label: String,
+    modifier: Modifier,
+    hint: String?,
+    error: String?,
+    invalid: Boolean,
+    enabled: Boolean,
+    input: @Composable (isError: Boolean) -> Unit,
+) {
+    val c = currentColors()
+    val isError = error != null || invalid
+
+    Column(
+        modifier = modifier,
+        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(Tokens.Spacing.iconGap),
+    ) {
+        Text(
+            text = label,
+            style = Tokens.Typography.label.merge(
+                TextStyle(color = if (!enabled) c.inkDisabled else if (isError) c.danger else c.inkSecondary),
+            ),
+        )
+        input(isError)
         val message = error ?: hint
         if (message != null) {
             Text(
@@ -2889,6 +3071,28 @@ private fun InputFilledLight() {
 private fun InputFilledDark() {
     RuviiaTheme(darkTheme = true) {
         ButtonPreviewColumn { Input(value = "Kedai Lentera", onValueChange = {}) }
+    }
+}
+
+@Preview(name = "State (TextFieldState)", showBackground = true)
+@Composable
+private fun InputStateLight() {
+    RuviiaTheme(darkTheme = false) {
+        ButtonPreviewColumn {
+            Input(state = rememberTextFieldState(), placeholder = { Text("Client name") })
+            Input(state = rememberTextFieldState("Kedai Lentera"))
+        }
+    }
+}
+
+@Preview(name = "State (TextFieldState) gelap", showBackground = true, uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun InputStateDark() {
+    RuviiaTheme(darkTheme = true) {
+        ButtonPreviewColumn {
+            Input(state = rememberTextFieldState(), placeholder = { Text("Client name") })
+            Input(state = rememberTextFieldState("Kedai Lentera"))
+        }
     }
 }
 

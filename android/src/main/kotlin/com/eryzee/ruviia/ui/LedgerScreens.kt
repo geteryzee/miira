@@ -14,11 +14,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -32,6 +34,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
@@ -128,7 +131,8 @@ internal fun HomeScreen(
     val defaultAccountId = state.defaultAccountId(accounts)
     var selectedCategoryId by remember { mutableStateOf<String?>(null) }
     var selectedAccountId by remember(defaultAccountId) { mutableStateOf(defaultAccountId) }
-    var input by remember { mutableStateOf("") }
+    val inputState = rememberTextFieldState()
+    val input = inputState.text.toString()
     var parseError by remember { mutableStateOf<QuickEntryFailure?>(null) }
     var balanceError by remember(state) { mutableStateOf<String?>(null) }
     val date = today()
@@ -142,9 +146,31 @@ internal fun HomeScreen(
     val allowance = state.dailyAllowanceFor(date)
     val recentTransactions = state.transactions.values.sortedByDescending(Transaction::occurredAt).take(5)
 
+    // #12: kotak input fokus saat Beranda dibuka, tetapi keyboard baru muncul setelah kotak input
+    // diketuk (showKeyboardOnFocus = false; disetujui pengelola 2026-12-09).
     LaunchedEffect(Unit) { focusRequester.requestFocus() }
 
+    // Setiap teks berubah: hapus pesan error lama dan tebak ulang kategori dari catatan.
+    LaunchedEffect(inputState, fuelPrice, accounts, categories) {
+        snapshotFlow { inputState.text.toString() }
+            .collect { text ->
+                parseError = null
+                balanceError = null
+                selectedCategoryId = null
+                val parsed = QuickEntryParser.parse(text, fuelPrice, selectedAccountId, accounts)
+                if (parsed is QuickEntryResult.Success) {
+                    CategoryGuesser.guess(parsed.entry.note, categories)
+                        ?.id
+                        ?.takeIf { id -> categories.any { category -> category.id == id } }
+                        ?.let { id -> selectedCategoryId = id }
+                }
+            }
+    }
+
     fun saveInput() {
+        // A5: kotak input tetap aktif selama menyimpan agar fokus dan keyboard tidak hilang,
+        // jadi simpan ganda dicegah di sini.
+        if (busy) return
         when (val result = QuickEntryParser.parse(input, fuelPrice, selectedAccountId, accounts)) {
             is QuickEntryResult.Failure -> {
                 balanceError = null
@@ -174,7 +200,7 @@ internal fun HomeScreen(
                 }
                 balanceError = null
                 onSave(result.entry, categoryId) {
-                    input = ""
+                    inputState.clearText()
                     selectedAccountId = defaultAccountId
                     selectedCategoryId = null
                     balanceError = null
@@ -184,7 +210,7 @@ internal fun HomeScreen(
     }
 
     LazyColumn(
-        modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
+        modifier = Modifier.fillMaxWidth(),
         contentPadding = PaddingValues(Tokens.Spacing.lg),
         verticalArrangement = Arrangement.spacedBy(Tokens.Spacing.md),
     ) {
@@ -208,28 +234,21 @@ internal fun HomeScreen(
         item {
             LedgerSection(title = stringResource(R.string.quick_entry_section_title)) {
                 TextField(
-                    value = input,
-                    onValueChange = {
-                        input = it
-                        parseError = null
-                        balanceError = null
-                        selectedCategoryId = null
-                        val parsed = QuickEntryParser.parse(it, fuelPrice, selectedAccountId, accounts)
-                        if (parsed is QuickEntryResult.Success) {
-                            CategoryGuesser.guess(parsed.entry.note, categories)
-                                ?.id
-                                ?.takeIf { id -> categories.any { category -> category.id == id } }
-                                ?.let { id -> selectedCategoryId = id }
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth(),
+                    state = inputState,
+                    modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
                     label = stringResource(R.string.quick_entry_label),
                     singleLine = true,
-                    enabled = !busy,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(onDone = { saveInput() }),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done, showKeyboardOnFocus = false),
+                    onKeyboardAction = { saveInput() },
                     invalid = parseError != null || balanceError != null,
                     error = parseErrorMessage ?: balanceError,
+                    placeholder = {
+                        Text(
+                            text = stringResource(R.string.quick_entry_hint),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
                 )
                 Text(
                     text = stringResource(R.string.entry_source_default, accountName(accounts, defaultAccountId)),
