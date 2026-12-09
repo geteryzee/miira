@@ -1,7 +1,7 @@
 # Aturan porting UI dari Sphyx Studio (1:1)
 
-Sumber kebenaran visual: repo lokal `/home/siboba_/Projects/webdev/frontends/sphyx-studio-ui` (`src/components/**`, `src/styles/tokens.css`).
-Repo itu hanya dibaca, tidak diubah. Aturan ini berlaku untuk `android/` dan `web/`.
+Sumber kebenaran visual: repo referensi desain Sphyx Studio yang dikelola pengelola (`src/components/**`, `src/styles/tokens.css`).
+Repo itu hanya dibaca, tidak diubah. Kontributor yang butuh komponen baru mengusulkannya lewat issue (lihat `CONTRIBUTING.md` §7). Aturan ini berlaku untuk `android/` dan `web/`.
 Bila aturan ini bertentangan dengan `docs/PRD.md`, `docs/PRIVACY.md`, atau ADR, dokumen itu menang.
 
 ## 1. Porting = terjemahan, bukan interpretasi
