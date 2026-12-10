@@ -1733,6 +1733,7 @@ fun Combobox(
     hint: String? = null,
     error: String? = null,
     disabled: Boolean = false,
+    onUnmatchedChange: ((String?) -> Unit)? = null,
 ) {
     val c = currentColors()
     val s = currentShadows()
@@ -1742,6 +1743,25 @@ fun Combobox(
     val chosen = options.firstOrNull { it.value == value }
     var query by remember { mutableStateOf<String?>(null) }
     var open by remember { mutableStateOf(false) }
+    var hasFocus by remember { mutableStateOf(false) }
+
+    // #27: seperti referensi, teks yang diketik tidak di-reset saat fokus pindah (dulu diam-diam
+    // kembali ke pilihan awal). Teks kosong kembali ke pilihan; teks yang sama persis dengan label
+    // dipilih; selain itu teks dibiarkan dan dilaporkan lewat onUnmatchedChange.
+    fun settleQuery() {
+        val text = query?.trim() ?: return
+        if (text.isEmpty()) {
+            query = null
+            return
+        }
+        options.firstOrNull { it.label.equals(text, ignoreCase = true) }?.let { match ->
+            onValueChange(match.value)
+            query = null
+        }
+    }
+    val unmatched = if (!hasFocus) query?.trim()?.takeIf { it.isNotEmpty() } else null
+    val currentOnUnmatchedChange by rememberUpdatedState(onUnmatchedChange)
+    LaunchedEffect(unmatched) { currentOnUnmatchedChange?.invoke(unmatched) }
     var anchorWidthPx by remember { mutableIntStateOf(0) }
     var anchorLeftPx by remember { mutableIntStateOf(0) }
     var anchorRightGapPx by remember { mutableIntStateOf(0) }
@@ -1796,11 +1816,12 @@ fun Combobox(
                 modifier = Modifier
                     .fillMaxWidth()
                     .onFocusChanged { state ->
+                        hasFocus = state.hasFocus
                         if (state.hasFocus && !disabled) {
                             open = true
                         } else if (!state.hasFocus) {
                             open = false
-                            query = null
+                            settleQuery()
                         }
                     }
                     .pointerInput(disabled) {
@@ -1846,7 +1867,6 @@ fun Combobox(
                                 focusManager.clearFocus()
                             }
                             else -> {
-                                query = null
                                 open = false
                                 focusManager.clearFocus()
                             }
@@ -1897,10 +1917,7 @@ fun Combobox(
                         topInsetPx = topInsetPx,
                         bottomInsetPx = bottomInsetPx,
                     ),
-                    onDismissRequest = {
-                        open = false
-                        query = null
-                    },
+                    onDismissRequest = { open = false },
                     properties = PopupProperties(focusable = false),
                 ) {
                     val reduceMotion = rememberReduceMotion()

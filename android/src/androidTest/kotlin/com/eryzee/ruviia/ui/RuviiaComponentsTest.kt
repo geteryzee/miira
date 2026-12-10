@@ -11,6 +11,7 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -18,6 +19,8 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import com.eryzee.ruviia.theme.RuviiaTheme
 import org.junit.Assert.assertEquals
@@ -299,6 +302,50 @@ class RuviiaComponentsTest {
         composeRule.runOnIdle {
             assertEquals("lain-lain", selected)
         }
+    }
+
+    @Test
+    fun comboboxKeepsUnmatchedTextAndReportsItInsteadOfReverting() {
+        var selected: String? = "makan"
+        var unmatched: String? = null
+        composeRule.setContent {
+            RuviiaTheme {
+                var value by remember { mutableStateOf<String?>("makan") }
+                Combobox(
+                    label = "Kategori",
+                    options = listOf(
+                        ComboboxOption("makan", "Makan"),
+                        ComboboxOption("lain-lain", "Lain-lain"),
+                    ),
+                    value = value,
+                    onValueChange = {
+                        value = it
+                        selected = it
+                    },
+                    onUnmatchedChange = { unmatched = it },
+                )
+            }
+        }
+
+        // #27: teks tanpa kecocokan tetap di field dan dilaporkan, pilihan lama tidak diam-diam dipakai.
+        val field = composeRule.onNodeWithContentDescription("Kategori")
+        field.performTextClearance()
+        field.performTextInput("xyz")
+        field.performImeAction()
+        composeRule.runOnIdle {
+            assertEquals("makan", selected)
+            assertEquals("xyz", unmatched)
+        }
+        field.assert(hasText("xyz"))
+
+        field.performTextClearance()
+        field.performTextInput("lain")
+        field.performImeAction()
+        composeRule.runOnIdle {
+            assertEquals("lain-lain", selected)
+            assertEquals(null, unmatched)
+        }
+        field.assert(hasText("Lain-lain"))
     }
 
     @Test

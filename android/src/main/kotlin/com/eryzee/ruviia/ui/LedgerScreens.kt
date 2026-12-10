@@ -649,21 +649,21 @@ private fun EditTransactionDialog(
 
     val dailyLabel = stringResource(R.string.category_badge_daily)
     val nonDailyLabel = stringResource(R.string.category_badge_non_daily)
+    // #27 / ADR-018: sumber dana dipilih dari akun terdaftar lewat dropdown. Akun lama yang belum
+    // didaftarkan hanya muncul bila memang akun transaksi ini, agar nilainya tetap terbaca.
     val accountOptions = buildList {
         accounts.forEach { item ->
             add(
-                ComboboxOption(
+                SelectOption(
                     value = item.id,
-                    label = accountName(item),
-                    description = accountKindName(item.kind),
-                    meta = item.aliases.firstOrNull()?.let { "@$it" },
+                    label = accountOptionLabel(item),
                     testTag = "edit-account-option-${item.id}",
                 ),
             )
         }
         if (accounts.none { it.id == transaction.account }) {
             add(
-                ComboboxOption(
+                SelectOption(
                     value = transaction.account,
                     label = transaction.account,
                     testTag = "edit-account-option-${transaction.account}",
@@ -671,38 +671,37 @@ private fun EditTransactionDialog(
             )
         }
     }
-    val categoryOptions = remember(categories, transaction.category, transaction.kind, dailyLabel, nonDailyLabel) {
+    // #27: kategori dipilih dari dropdown berkelompok (tanpa keyboard), sama seperti sumber dana.
+    // Pemilih kategori di sheet dengan pencarian direncanakan untuk v0.2.0.
+    val unlistedLabel = stringResource(R.string.category_group_unlisted)
+    val categoryGroups = remember(categories, transaction.category, transaction.kind, dailyLabel, nonDailyLabel, unlistedLabel) {
+        fun option(item: CategoryDefinition) = SelectOption(
+            value = item.id,
+            label = item.name,
+            description = item.keywords.take(4).joinToString(", ").ifBlank { null },
+            testTag = "edit-category-option-${item.id}",
+        )
         buildList {
-            categories.filter(CategoryDefinition::daily).forEach { item ->
-                add(
-                    ComboboxOption(
-                        value = item.id,
-                        label = item.name,
-                        description = item.keywords.take(4).joinToString(", ").ifBlank { null },
-                        meta = dailyLabel,
-                        testTag = "edit-category-option-${item.id}",
-                    ),
-                )
+            categories.filter(CategoryDefinition::daily).takeIf { it.isNotEmpty() }?.let { items ->
+                add(SelectGroup(dailyLabel, items.map(::option)))
             }
-            categories.filterNot(CategoryDefinition::daily).forEach { item ->
-                add(
-                    ComboboxOption(
-                        value = item.id,
-                        label = item.name,
-                        description = item.keywords.take(4).joinToString(", ").ifBlank { null },
-                        meta = nonDailyLabel,
-                        testTag = "edit-category-option-${item.id}",
-                    ),
-                )
+            categories.filterNot(CategoryDefinition::daily).takeIf { it.isNotEmpty() }?.let { items ->
+                add(SelectGroup(nonDailyLabel, items.map(::option)))
             }
             if (transaction.kind == TransactionKind.EXPENSE &&
+                transaction.category.isNotBlank() &&
                 categories.none { it.id == transaction.category }
             ) {
                 add(
-                    ComboboxOption(
-                        value = transaction.category,
-                        label = transaction.category,
-                        testTag = "edit-category-option-${transaction.category}",
+                    SelectGroup(
+                        unlistedLabel,
+                        listOf(
+                            SelectOption(
+                                value = transaction.category,
+                                label = transaction.category,
+                                testTag = "edit-category-option-${transaction.category}",
+                            ),
+                        ),
                     ),
                 )
             }
@@ -731,24 +730,23 @@ private fun EditTransactionDialog(
                             error = if (invalid) stringResource(R.string.invalid_amount) else balanceError,
                             singleLine = true,
                         )
-                        Combobox(
+                        Select(
                             label = stringResource(R.string.transaction_account_label),
+                            selectedValue = accountId,
                             options = accountOptions,
-                            value = accountId,
-                            onValueChange = {
+                            onSelected = {
                                 accountId = it
                                 invalid = false
                                 balanceError = null
                             },
-                            placeholder = stringResource(R.string.account_search_placeholder),
                         )
                         if (transaction.kind == TransactionKind.EXPENSE) {
-                            Combobox(
+                            Select(
                                 label = stringResource(R.string.category_label),
-                                options = categoryOptions,
-                                value = category,
-                                onValueChange = { category = it; invalid = false },
-                                placeholder = stringResource(R.string.category_search_combobox_placeholder),
+                                selectedValue = category,
+                                groups = categoryGroups,
+                                placeholder = stringResource(R.string.category_select_placeholder),
+                                onSelected = { category = it; invalid = false },
                             )
                         }
                         TextField(

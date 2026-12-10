@@ -70,8 +70,6 @@
     <string name="category_label">Kategori</string>
     <string name="category_select_placeholder">Pilih kategori</string>
     <string name="transaction_account_label">Sumber dana</string>
-    <string name="account_search_placeholder">Cari dompet…</string>
-    <string name="category_search_combobox_placeholder">Cari kategori…</string>
     <string name="combobox_search_placeholder">Cari…</string>
     <string name="combobox_empty">Tidak ada yang cocok</string>
     <string name="combobox_create_format">Buat “%1$s”</string>
@@ -150,6 +148,7 @@
     <string name="category_empty_filtered">Tidak ada kategori yang cocok.</string>
     <string name="category_badge_daily">Harian</string>
     <string name="category_badge_non_daily">Non-harian</string>
+    <string name="category_group_unlisted">Tidak terdaftar</string>
     <string name="category_edit_title">Ubah kategori</string>
     <string name="category_add_title">Tambah kategori</string>
     <string name="fuel_efficiency_dash">—</string>

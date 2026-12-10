@@ -533,22 +533,14 @@ class OfflineFlowsTest {
         }
         composeRule.onAllNodesWithText("Ubah")[0].performClick()
         composeRule.waitUntil(timeoutMillis = 2_000L) {
-            composeRule.onAllNodesWithContentDescription("Sumber dana").fetchSemanticsNodes().isNotEmpty()
+            composeRule.onAllNodesWithContentDescription("Sumber dana", substring = true)
+                .fetchSemanticsNodes().isNotEmpty()
         }
-        val accountField = composeRule.onNodeWithContentDescription("Sumber dana")
-        accountField.performTextClearance()
-        accountField.performTextInput("go")
-        composeRule.waitUntil(timeoutMillis = 2_000L) {
-            composeRule.onAllNodesWithText("GoPay").fetchSemanticsNodes().isNotEmpty()
-        }
+        // #27 / ADR-018: sumber dana dipilih lewat dropdown akun terdaftar, bukan diketik.
+        composeRule.onNodeWithContentDescription("Sumber dana", substring = true).performClick()
         composeRule.onNodeWithTag("edit-account-option-gopay-wallet").performScrollTo().performClick()
 
-        val categoryField = composeRule.onNodeWithContentDescription("Kategori")
-        categoryField.performTextClearance()
-        categoryField.performTextInput("lain")
-        composeRule.waitUntil(timeoutMillis = 2_000L) {
-            composeRule.onAllNodesWithText("Lain-lain").fetchSemanticsNodes().isNotEmpty()
-        }
+        composeRule.onNodeWithContentDescription("Kategori,", substring = true).performClick()
         composeRule.onNodeWithTag("edit-category-option-lain-lain").performScrollTo().performClick()
         composeRule.onNodeWithText("Simpan").performClick()
 
@@ -693,14 +685,11 @@ class OfflineFlowsTest {
         }
         composeRule.onAllNodesWithText("Ubah")[0].performClick()
         composeRule.waitUntil(timeoutMillis = 2_000L) {
-            composeRule.onAllNodesWithContentDescription("Sumber dana").fetchSemanticsNodes().isNotEmpty()
+            composeRule.onAllNodesWithContentDescription("Sumber dana", substring = true)
+                .fetchSemanticsNodes().isNotEmpty()
         }
-        val accountField = composeRule.onNodeWithContentDescription("Sumber dana")
-        accountField.performTextClearance()
-        accountField.performTextInput("go")
-        composeRule.waitUntil(timeoutMillis = 2_000L) {
-            composeRule.onAllNodesWithText("GoPay").fetchSemanticsNodes().isNotEmpty()
-        }
+        // #27 / ADR-018: sumber dana dipilih lewat dropdown akun terdaftar, bukan diketik.
+        composeRule.onNodeWithContentDescription("Sumber dana", substring = true).performClick()
         composeRule.onNodeWithTag("edit-account-option-gopay-wallet").performScrollTo().performClick()
         composeRule.onNodeWithText("Simpan").performClick()
 
