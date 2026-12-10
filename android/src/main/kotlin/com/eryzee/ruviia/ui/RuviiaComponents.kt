@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imeAnimationTarget
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
@@ -45,6 +46,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
@@ -64,6 +67,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -72,6 +76,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -153,6 +158,8 @@ import kotlin.math.abs
 import kotlin.math.min
 import kotlin.math.sqrt
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
 
 enum class ButtonVariant {
@@ -174,6 +181,12 @@ enum class ButtonShape {
 }
 
 internal val LocalFieldSurfaceRaised = staticCompositionLocalOf { false }
+
+// #25: TextField membungkus Input. Area yang digulir ke atas keyboard adalah seluruh blok
+// (label, field, pesan), dan diulang saat pesan berubah agar error baru ikut terlihat.
+private data class FieldReveal(val requester: BringIntoViewRequester, val message: String?)
+
+private val LocalFieldReveal = compositionLocalOf<FieldReveal?> { null }
 
 internal data class ShadowSpec(
     val drop: List<ShadowLayer>,
@@ -630,8 +643,27 @@ private fun InputFrame(
         else -> Tokens.Typography.body
     }
 
+    // #25: Compose hanya menggulir baris teks/kursor ke atas keyboard, sehingga bingkai field bisa
+    // terpotong. Setelah animasi keyboard selesai, gulir bingkai field (atau seluruh blok TextField
+    // beserta pesannya) ke area terlihat.
+    val fieldReveal = LocalFieldReveal.current
+    val ownReveal = remember { BringIntoViewRequester() }
+    val bringIntoView = fieldReveal?.requester ?: ownReveal
+    val ime = WindowInsets.ime
+    val imeTarget = WindowInsets.imeAnimationTarget
+    LaunchedEffect(focused, bringIntoView, fieldReveal?.message) {
+        if (!focused) return@LaunchedEffect
+        snapshotFlow {
+            val target = imeTarget.getBottom(density)
+            target > 0 && ime.getBottom(density) == target
+        }
+            .distinctUntilChanged()
+            .filter { settled -> settled }
+            .collect { bringIntoView.bringIntoView() }
+    }
+
     val fieldBg = if (LocalFieldSurfaceRaised.current) c.fieldRaised else c.field
-    Box(modifier = modifier) {
+    Box(modifier = if (fieldReveal == null) modifier.bringIntoViewRequester(ownReveal) else modifier) {
         Box(
             modifier = Modifier
                 .heightIn(min = inputHeight)
@@ -810,9 +842,11 @@ private fun TextFieldLayout(
 ) {
     val c = currentColors()
     val isError = error != null || invalid
+    val message = error ?: hint
+    val reveal = remember { BringIntoViewRequester() }
 
     Column(
-        modifier = modifier,
+        modifier = modifier.bringIntoViewRequester(reveal),
         verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(Tokens.Spacing.iconGap),
     ) {
         Text(
@@ -821,8 +855,9 @@ private fun TextFieldLayout(
                 TextStyle(color = if (!enabled) c.inkDisabled else if (isError) c.danger else c.inkSecondary),
             ),
         )
-        input(isError)
-        val message = error ?: hint
+        CompositionLocalProvider(LocalFieldReveal provides FieldReveal(reveal, message)) {
+            input(isError)
+        }
         if (message != null) {
             Text(
                 text = message,
