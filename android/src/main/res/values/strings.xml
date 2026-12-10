@@ -23,7 +23,12 @@
     <string name="toast_undone">Transaksi diurungkan</string>
     <string name="home_title">Hari ini</string>
     <string name="allowance_remaining">Sisa jatah hari ini</string>
-    <string name="allowance_summary">Jatah %1$s  •  carry %2$s  •  terpakai %3$s</string>
+    <string name="allowance_summary">Jatah %1$s  •  dari kemarin %2$s  •  terpakai %3$s</string>
+    <string name="allowance_summary_carry_off">Jatah %1$s  •  terpakai %2$s  •  carry mati</string>
+    <string name="allowance_carry_negative">Kemarin lewat jatah %1$s, jadi jatah hari ini berkurang.</string>
+    <string name="allowance_carry_positive">Sisa kemarin %1$s ditambahkan ke hari ini.</string>
+    <string name="amount_signed_positive">+%1$s</string>
+    <string name="amount_signed_negative">−%1$s</string>
     <string name="quick_entry_section_title">Input cepat</string>
     <string name="quick_entry_label">Catat pengeluaran</string>
     <string name="quick_entry_hint">Contoh: bakso 15rb atau kopi 18rb @alias</string>

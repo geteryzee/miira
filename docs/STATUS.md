@@ -43,9 +43,11 @@
 ## Catatan & masalah terbuka
 
 - [x] **Saldo akun negatif:** Pencatatan pengeluaran, transfer antar dompet, maupun pengeditan transaksi yang menyebabkan saldo dompet sumber berkurang menjadi negatif ditolak sebelum event disimpan (`ADR-021`, `#20`; `saldo == nominal` tetap diizinkan dan `EventMerger` tetap toleran replay/sync historis).
-- [ ] **Pengguna baru buntu di input pertama:** dengan data kosong, pengeluaran pertama ditolak karena saldo Rp 0 tanpa jalan keluar, dan carry dihitung sejak transaksi pertama. Diputuskan di `ADR-022` (onboarding saldo awal, aksi penyesuaian saat saldo kurang, titik mulai carry `allowance.startDate`); implementasi untuk `v0.1.1` belum dikerjakan.
+- [ ] **Pengguna baru buntu di input pertama:** dengan data kosong, pengeluaran pertama ditolak karena saldo Rp 0 tanpa jalan keluar, dan carry dihitung sejak transaksi pertama. Diputuskan di `ADR-022` (onboarding saldo awal, aksi penyesuaian saat saldo kurang, titik mulai carry `allowance.startDate`); titik mulai carry sudah diimplementasikan (`#28`); onboarding saldo awal dan aksi penyesuaian untuk `v0.1.1` belum dikerjakan.
 
 ## Log perubahan status
+
+- 2026-12-10: `#28` jatah harian: perhitungan carry dipindah ke `core` (`dailyAllowance`), rantai carry diperbaiki menjadi `carry = sisa hari sebelumnya` (PRD F2; sebelumnya `sisa − jatah`), titik mulai `allowance.startDate` diisi sekali saat jatah pertama kali disimpan (`ADR-022`), tanggal aktif diperbarui saat aplikasi dibuka kembali dan lewat tengah malam, serta keterangan carry di Beranda. `#25` dan `#27` selesai di `fix/v0.1.1-lanjutan`.
 
 - 2026-12-09: `ADR-022` (onboarding saldo awal dan penyesuaian saat saldo kurang) disetujui pengelola dan berstatus Terkunci; PRD F2, F3, dan §10 diperbarui. Cakupan rilis `v0.1.1` ditetapkan: seluruh issue milestone `v0.1.1` (`#9`–`#13`, `#18`–`#20`, `#25`–`#28`, `#32`) plus implementasi `ADR-022`.
 

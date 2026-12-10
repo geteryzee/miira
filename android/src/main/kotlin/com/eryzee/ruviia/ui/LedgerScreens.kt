@@ -43,9 +43,12 @@ import com.eryzee.ruviia.BuildConfig
 import com.eryzee.ruviia.R
 import com.eryzee.ruviia.core.AccountDefinition
 import com.eryzee.ruviia.core.AccountKind
+import com.eryzee.ruviia.core.AllowanceSettings
 import com.eryzee.ruviia.core.BalanceCheckResult
+import com.eryzee.ruviia.core.CarryPolicy
 import com.eryzee.ruviia.core.CategoryDefinition
 import com.eryzee.ruviia.core.CategoryGuesser
+import com.eryzee.ruviia.core.DailyAllowance
 import com.eryzee.ruviia.core.MergedState
 import com.eryzee.ruviia.core.QuickEntryFailure
 import com.eryzee.ruviia.core.QuickEntryParser
@@ -57,6 +60,7 @@ import com.eryzee.ruviia.core.TransactionKind
 import com.eryzee.ruviia.core.calculateAccountBalance
 import com.eryzee.ruviia.core.calculateFuelEfficiencyMilliKmPerLiter
 import com.eryzee.ruviia.core.calculateTotalBalance
+import com.eryzee.ruviia.core.carryPolicy
 import com.eryzee.ruviia.core.estimateLitersMilli
 import com.eryzee.ruviia.core.validateAccountDebit
 import com.eryzee.ruviia.core.validateTransactionUpdate
@@ -123,6 +127,7 @@ internal fun HomeScreen(
     onSave: (com.eryzee.ruviia.core.ParsedQuickEntry, String, () -> Unit) -> Unit,
     onUndo: () -> Unit,
     onNavigateToHistory: () -> Unit,
+    today: LocalDate = today(),
 ) {
     val c = currentColors()
     val resources = LocalContext.current.resources
@@ -137,7 +142,7 @@ internal fun HomeScreen(
     val input = inputState.text.toString()
     var parseError by remember { mutableStateOf<QuickEntryFailure?>(null) }
     var balanceError by remember(state) { mutableStateOf<String?>(null) }
-    val date = today()
+    val date = today
     val fuelPrice = state.fuelPriceFor(date.toString())
     val parsedInputResult = remember(input, fuelPrice, selectedAccountId, accounts) {
         QuickEntryParser.parse(input, fuelPrice, selectedAccountId, accounts)
@@ -145,7 +150,9 @@ internal fun HomeScreen(
     val parsedInput = (parsedInputResult as? QuickEntryResult.Success)?.entry
     val parsedInputAccount = parsedInput?.takeIf { it.accountWasExplicit }?.account
     val parseErrorMessage = parseError?.let { quickEntryError(it) }
-    val allowance = state.dailyAllowanceFor(date)
+    // A3: jatah (dengan rantai carry) hanya dihitung ulang saat data atau tanggal berubah.
+    val allowance = remember(state, date) { state.dailyAllowanceFor(date) }
+    val carryEnabled = remember(state) { state.carryPolicy() != CarryPolicy.Disabled }
     val recentTransactions = state.transactions.values.sortedByDescending(Transaction::occurredAt).take(5)
 
     // #12: kotak input fokus saat Beranda dibuka, tetapi keyboard baru muncul setelah kotak input
@@ -223,13 +230,10 @@ internal fun HomeScreen(
             StatTile(
                 label = stringResource(R.string.allowance_remaining),
                 value = formatCurrency(allowance.remaining),
-                caption = stringResource(
-                    R.string.allowance_summary,
-                    formatCurrency(allowance.baseAllowance),
-                    formatCurrency(allowance.carry),
-                    formatCurrency(allowance.spent),
-                ),
-                accentValue = true,
+                caption = allowanceCaption(allowance, carryEnabled),
+                // A4: sisa jatah negatif memakai tone bahaya; tanda minus tetap menjelaskannya.
+                accentValue = allowance.remaining >= 0L,
+                dangerValue = allowance.remaining < 0L,
                 largeValue = true,
             )
         }
@@ -361,6 +365,7 @@ internal fun HistoryScreen(
     busy: Boolean,
     onUpdate: (String, List<TransactionChange>) -> Unit,
     onDelete: (String) -> Unit,
+    today: LocalDate = today(),
 ) {
     val c = currentColors()
     val categories = state.categoryDefinitions()
@@ -399,7 +404,7 @@ internal fun HistoryScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = formatHistoryDayHeader(date),
+                            text = formatHistoryDayHeader(date, today),
                             style = Tokens.Typography.label.merge(TextStyle(color = c.inkSecondary)),
                         )
                         Text(
@@ -1300,8 +1305,8 @@ private fun accountIdFromName(name: String): String =
 private fun accountAliasFromName(name: String): String = accountIdFromName(name).replace('-', '_')
 
 @Composable
-internal fun FuelScreen(state: MergedState) {
-    val date = today()
+internal fun FuelScreen(state: MergedState, today: LocalDate = today()) {
+    val date = today
     val weekStart = date.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
     val monthStart = date.withDayOfMonth(1)
     val fuelTransactions = state.transactions.values.filter {
@@ -1367,6 +1372,8 @@ internal fun SettingsScreen(
     onFuelPrice: (String, Long) -> Unit,
     onCategory: (CategoryDefinition) -> Unit,
     appVersionName: String = BuildConfig.VERSION_NAME,
+    today: LocalDate = today(),
+    onDailyAllowance: (Long) -> Unit = { onAmountSetting(AllowanceSettings.DAILY, it) },
 ) {
     val c = currentColors()
     var allowance by remember(state.settings["allowance.daily"]) {
@@ -1376,7 +1383,7 @@ internal fun SettingsScreen(
         mutableStateOf((state.settingAmount("allowance.carryCap") ?: 0L).toString())
     }
     var fuelPrice by remember { mutableStateOf("") }
-    var effectiveFrom by remember { mutableStateOf(today().toString()) }
+    var effectiveFrom by remember(today) { mutableStateOf(today.toString()) }
     var categoryFilter by remember { mutableStateOf("all") }
     var categorySearch by remember { mutableStateOf("") }
     var sheetCategoryOpen by remember { mutableStateOf(false) }
@@ -1449,7 +1456,7 @@ internal fun SettingsScreen(
                     onClick = {
                         val value = allowance.toLongOrNull()
                         if (value == null || value < 0L) allowanceError = true
-                        else onAmountSetting("allowance.daily", value)
+                        else onDailyAllowance(value)
                     },
                     variant = ButtonVariant.Primary,
                     fullWidth = true,
@@ -1838,6 +1845,38 @@ private fun latestFuelEfficiency(transactions: List<Transaction>, state: MergedS
         ) ?: latest
     }
     return latest
+}
+
+/** #28: rincian asal angka sisa jatah, plus penjelasan carry bila tidak nol (PRD F2). */
+@Composable
+private fun allowanceCaption(allowance: DailyAllowance, carryEnabled: Boolean): String {
+    val summary = if (carryEnabled) {
+        stringResource(
+            R.string.allowance_summary,
+            formatCurrency(allowance.baseAllowance),
+            formatSignedCurrency(allowance.carry),
+            formatCurrency(allowance.spent),
+        )
+    } else {
+        stringResource(
+            R.string.allowance_summary_carry_off,
+            formatCurrency(allowance.baseAllowance),
+            formatCurrency(allowance.spent),
+        )
+    }
+    val explanation = when {
+        !carryEnabled || allowance.carry == 0L -> null
+        allowance.carry < 0L -> stringResource(R.string.allowance_carry_negative, formatCurrency(-allowance.carry))
+        else -> stringResource(R.string.allowance_carry_positive, formatCurrency(allowance.carry))
+    }
+    return if (explanation == null) summary else "$summary\n$explanation"
+}
+
+@Composable
+private fun formatSignedCurrency(amount: Long): String = when {
+    amount > 0L -> stringResource(R.string.amount_signed_positive, formatCurrency(amount))
+    amount < 0L -> stringResource(R.string.amount_signed_negative, formatCurrency(-amount))
+    else -> formatCurrency(0L)
 }
 
 @Composable

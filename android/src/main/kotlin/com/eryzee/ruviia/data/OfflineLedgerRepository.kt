@@ -5,6 +5,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import com.eryzee.ruviia.core.AccountDefinition
 import com.eryzee.ruviia.core.AccountKind
+import com.eryzee.ruviia.core.AllowanceSettings
 import com.eryzee.ruviia.core.BalanceCheckResult
 import com.eryzee.ruviia.core.CategoryDefinition
 import com.eryzee.ruviia.core.EventMerger
@@ -15,6 +16,7 @@ import com.eryzee.ruviia.core.SettingValue
 import com.eryzee.ruviia.core.SyncEvent
 import com.eryzee.ruviia.core.SyncEventFactory
 import com.eryzee.ruviia.core.SyncEventJsonCodec
+import com.eryzee.ruviia.core.allowanceStartDate
 import com.eryzee.ruviia.core.TransactionChange
 import com.eryzee.ruviia.core.TransactionKind
 import com.eryzee.ruviia.core.TransactionSource
@@ -261,6 +263,26 @@ class OfflineLedgerRepository(context: Context) : SQLiteOpenHelper(
                 SettingValue.Amount(amount),
             ),
         )
+    }
+
+    /**
+     * Menyimpan jatah harian. Bila `allowance.startDate` belum ada, tanggal [today] ikut disimpan
+     * sebagai titik mulai carry (ADR-022 butir 4). Kedua event ditulis dalam satu transaksi.
+     */
+    @Synchronized
+    fun setDailyAllowance(amount: Long, today: String) {
+        java.time.LocalDate.parse(today)
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            setAmountSetting(AllowanceSettings.DAILY, amount)
+            if (EventMerger.merge(readEvents()).allowanceStartDate() == null) {
+                setTextSetting(AllowanceSettings.START_DATE, today)
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
     }
 
     @Synchronized

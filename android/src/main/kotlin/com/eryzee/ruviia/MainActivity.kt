@@ -7,6 +7,9 @@ import android.database.sqlite.SQLiteException
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import com.eryzee.ruviia.data.LedgerSnapshot
 import com.eryzee.ruviia.data.OfflineLedgerRepository
 import com.eryzee.ruviia.theme.RuviiaTheme
@@ -18,6 +21,9 @@ class MainActivity : ComponentActivity() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private lateinit var repository: OfflineLedgerRepository
 
+    // #28: dinaikkan tiap aplikasi kembali ke depan, agar tanggal aktif dibaca ulang.
+    private var resumeCount by mutableIntStateOf(0)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
@@ -25,6 +31,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             RuviiaTheme {
                 RuviiaApp(
+                    resumeSignal = resumeCount,
                     onRefresh = { completion ->
                         ioExecutor.execute {
                             try {
@@ -73,6 +80,11 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        resumeCount++
     }
 
     override fun onDestroy() {

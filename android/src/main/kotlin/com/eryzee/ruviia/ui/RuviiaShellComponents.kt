@@ -1300,10 +1300,16 @@ fun StatTile(
     caption: String? = null,
     accentValue: Boolean = false,
     largeValue: Boolean = false,
+    dangerValue: Boolean = false,
 ) {
     val c = currentColors()
     val s = currentShadows()
     val shape = RoundedCornerShape(Tokens.Radius.lg)
+    val valueColor = when {
+        dangerValue -> c.danger
+        accentValue -> c.accentText
+        else -> c.inkPrimary
+    }
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -1321,7 +1327,7 @@ fun StatTile(
         Text(
             text = value,
             style = (if (largeValue) Tokens.Typography.display else Tokens.Typography.numberFigure).merge(
-                TextStyle(color = if (accentValue) c.accentText else c.inkPrimary),
+                TextStyle(color = valueColor),
             ),
         )
         caption?.let {

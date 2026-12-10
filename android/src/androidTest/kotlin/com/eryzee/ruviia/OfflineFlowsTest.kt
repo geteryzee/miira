@@ -23,6 +23,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.eryzee.ruviia.core.AccountDefinition
 import com.eryzee.ruviia.core.AccountKind
+import com.eryzee.ruviia.core.AllowanceSettings
 import com.eryzee.ruviia.core.CategoryDefinition
 import com.eryzee.ruviia.core.SettingValue
 import com.eryzee.ruviia.core.TransactionChange
@@ -299,6 +300,23 @@ class OfflineFlowsTest {
                 0L,
                 calculateDailySpend("2026-12-06", state.transactions.values, setOf("makan", "jajan")),
             )
+        } finally {
+            repository.close()
+        }
+    }
+
+    @Test
+    fun savingDailyAllowanceSetsStartDateOnlyOnce() {
+        // ADR-022 butir 4: tanggal mulai jatah diisi saat jatah pertama kali disimpan, lalu tetap.
+        scenario.close()
+        val repository = OfflineLedgerRepository(InstrumentationRegistry.getInstrumentation().targetContext)
+        try {
+            repository.setDailyAllowance(50_000L, "2026-12-01")
+            repository.setDailyAllowance(60_000L, "2026-12-05")
+            val state = repository.snapshot().state
+            assertEquals(SettingValue.Amount(60_000L), state.settings[AllowanceSettings.DAILY])
+            assertEquals(SettingValue.Text("2026-12-01"), state.settings[AllowanceSettings.START_DATE])
+            assertEquals(3, repository.snapshot().events.size)
         } finally {
             repository.close()
         }

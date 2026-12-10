@@ -1,6 +1,5 @@
 package com.eryzee.ruviia.ui
 
-import com.eryzee.ruviia.core.CarryPolicy
 import com.eryzee.ruviia.core.AccountDefinition
 import com.eryzee.ruviia.core.AccountKind
 import com.eryzee.ruviia.core.Category
@@ -10,10 +9,11 @@ import com.eryzee.ruviia.core.DailyAllowance
 import com.eryzee.ruviia.core.FuelPrice
 import com.eryzee.ruviia.core.MergedState
 import com.eryzee.ruviia.core.SettingValue
-import com.eryzee.ruviia.core.calculateDailyAllowance
-import com.eryzee.ruviia.core.calculateDailySpend
+import com.eryzee.ruviia.core.dailyAllowance
 import com.eryzee.ruviia.core.fuelPriceAt
+import java.time.Duration
 import java.time.LocalDate
+import java.time.ZonedDateTime
 
 internal fun MergedState.accountsForUi(): List<AccountDefinition> {
     val definitions = accounts.toMutableMap()
@@ -65,33 +65,15 @@ internal fun MergedState.categoryDefinitions(): List<CategoryDefinition> {
     return defaults.values.sortedBy(CategoryDefinition::name)
 }
 
-internal fun MergedState.dailyAllowanceFor(date: LocalDate): DailyAllowance {
-    val base = (settings["allowance.daily"] as? SettingValue.Amount)?.rupiah ?: 0L
-    val dailyCategories = categoryDefinitions().filter(CategoryDefinition::daily).map(CategoryDefinition::id).toSet()
-    val transactions = transactions.values
-    val spentToday = calculateDailySpend(date.toString(), transactions, dailyCategories)
-    val policy = when ((settings["allowance.carryPolicy"] as? SettingValue.Text)?.value) {
-        "disabled" -> CarryPolicy.Disabled
-        "capped" -> CarryPolicy.Capped(
-            (settings["allowance.carryCap"] as? SettingValue.Amount)?.rupiah ?: 0L,
-        )
-        else -> CarryPolicy.Enabled
-    }
+internal fun MergedState.dailyAllowanceFor(date: LocalDate): DailyAllowance =
+    dailyAllowance(
+        date.toString(),
+        categoryDefinitions().filter(CategoryDefinition::daily).map(CategoryDefinition::id).toSet(),
+    )
 
-    val firstTransactionDate = transactions.asSequence()
-        .mapNotNull { transaction -> transaction.occurredAt.take(10).toLocalDateOrNull() }
-        .filter { it < date }
-        .minOrNull()
-    var carry = 0L
-    var currentDate = firstTransactionDate
-    while (currentDate != null && currentDate < date) {
-        val spent = calculateDailySpend(currentDate.toString(), transactions, dailyCategories)
-        val remaining = calculateDailyAllowance(base, carry, spent, policy).remaining
-        carry = Math.subtractExact(remaining, base)
-        currentDate = currentDate.plusDays(1)
-    }
-    return calculateDailyAllowance(base, carry, spentToday, policy)
-}
+/** Milidetik sampai pukul 00:00 berikutnya di zona [now] (#28); minimal 1 agar timer selalu maju. */
+internal fun millisUntilNextDay(now: ZonedDateTime): Long =
+    Duration.between(now, now.toLocalDate().plusDays(1).atStartOfDay(now.zone)).toMillis().coerceAtLeast(1L)
 
 internal fun MergedState.fuelPrices(): List<FuelPrice> =
     settings.mapNotNull { (key, value) ->

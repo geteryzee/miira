@@ -46,6 +46,8 @@ import com.eryzee.ruviia.data.OfflineLedgerRepository
 import com.eryzee.ruviia.theme.Tokens
 import com.eryzee.ruviia.theme.currentColors
 import java.time.LocalDate
+import java.time.ZonedDateTime
+import kotlinx.coroutines.delay
 
 internal typealias LedgerAction = (OfflineLedgerRepository) -> String?
 internal typealias LedgerCompletion = (LedgerSnapshot?, String?, String?) -> Unit
@@ -65,6 +67,7 @@ private enum class LedgerPage {
 internal fun RuviiaApp(
     onRefresh: LedgerRefresh,
     onAction: (LedgerAction, LedgerCompletion) -> Unit,
+    resumeSignal: Int = 0,
 ) {
     val c = currentColors()
     val resources = LocalContext.current.resources
@@ -78,6 +81,17 @@ internal fun RuviiaApp(
     var undoTransactionId by remember { mutableStateOf<String?>(null) }
     var toastSeq by remember { mutableLongStateOf(0L) }
     var toast by remember { mutableStateOf<ToastMessage?>(null) }
+
+    // #28: tanggal aktif ikut berganti saat aplikasi kembali ke depan dan tepat pukul 00:00,
+    // sehingga jatah harian tidak tertahan di tanggal kemarin.
+    var currentDate by remember { mutableStateOf(today()) }
+    LaunchedEffect(resumeSignal) { currentDate = today() }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(millisUntilNextDay(ZonedDateTime.now()))
+            currentDate = today()
+        }
+    }
 
     fun showToast(
         title: String,
@@ -209,6 +223,7 @@ internal fun RuviiaApp(
                 }
                 else -> when (page) {
                     LedgerPage.HOME -> HomeScreen(
+                        today = currentDate,
                         snapshot = current,
                         busy = busy,
                         undoAvailable = undoTransactionId != null,
@@ -270,6 +285,7 @@ internal fun RuviiaApp(
                         },
                     )
                     LedgerPage.HISTORY -> HistoryScreen(
+                        today = currentDate,
                         state = current.state,
                         busy = busy,
                         onUpdate = { id, changes ->
@@ -315,8 +331,14 @@ internal fun RuviiaApp(
                             }
                         },
                     )
-                    LedgerPage.FUEL -> FuelScreen(state = current.state)
+                    LedgerPage.FUEL -> FuelScreen(state = current.state, today = currentDate)
                     LedgerPage.SETTINGS -> SettingsScreen(
+                        today = currentDate,
+                        onDailyAllowance = { amount ->
+                            submit({ repository -> repository.setDailyAllowance(amount, currentDate.toString()); null }) {
+                                showToast(resources.getString(R.string.toast_saved), ToastTone.Success)
+                            }
+                        },
                         state = current.state,
                         busy = busy,
                         onAmountSetting = { key, amount ->
