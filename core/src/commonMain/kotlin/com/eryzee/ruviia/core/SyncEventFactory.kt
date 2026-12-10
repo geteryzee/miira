@@ -39,6 +39,40 @@ object SyncEventFactory {
         ),
     )
 
+    /**
+     * Pemasukan berkategori sistem: saldo awal (onboarding) atau penyesuaian saldo kurang
+     * (ADR-022). Catatan diisi otomatis dari kategori.
+     */
+    fun balanceIncomeCreated(
+        eventId: String,
+        deviceId: String,
+        sequence: Long,
+        clock: HybridLogicalClock,
+        transactionId: String,
+        account: String,
+        amount: Long,
+        category: String,
+        occurredAt: String,
+    ): SyncEvent {
+        require(SystemCategories.isSystem(category)) { "Bukan kategori sistem: $category" }
+        require(amount > 0L) { "Nominal harus lebih dari nol." }
+        return transactionCreated(
+            eventId = eventId,
+            deviceId = deviceId,
+            sequence = sequence,
+            clock = clock,
+            transactionId = transactionId,
+            amount = amount,
+            kind = TransactionKind.INCOME,
+            account = account,
+            category = category,
+            note = SystemCategories.noteFor(category),
+            tags = emptyList(),
+            occurredAt = occurredAt,
+            source = TransactionSource.MANUAL,
+        )
+    }
+
     fun transactionUpdated(
         eventId: String,
         deviceId: String,

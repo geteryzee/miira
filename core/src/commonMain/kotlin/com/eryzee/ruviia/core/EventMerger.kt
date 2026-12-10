@@ -207,7 +207,7 @@ object EventMerger {
                 amount = adjustment.amount,
                 kind = kind,
                 account = recount.account,
-                category = "tunai-tak-tercatat",
+                category = SystemCategories.UNRECORDED_CASH,
                 note = "Hitung ulang tunai",
                 tags = emptyList(),
                 occurredAt = recount.occurredAt ?: fallbackOccurredAt,

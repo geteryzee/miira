@@ -71,6 +71,12 @@ baris; `seq` positif dan naik per perangkat.
 | `account.deleted` | `accountId` |
 | `route.upserted` | `routeId`, `name`, `km` |
 
+**Kategori sistem** (ADR-022): `saldo-awal` (saldo awal dari onboarding), `penyesuaian-saldo`
+(penyesuaian saat saldo akun non-tunai kurang), dan `tunai-tak-tercatat` (hitung ulang tunai atau
+penyesuaian saat saldo tunai kurang). Ketiganya hanya nilai `category` pada `tx.created` berjenis
+`income` dengan `source` `manual` (atau `recount` untuk hitung ulang); bukan jenis event atau field
+baru. Kategori sistem tidak pernah masuk jatah harian dan tidak dibuat lewat `category.upserted`.
+
 ## 5. Aturan merge
 
 1. Kumpulkan semua event dari semua perangkat dan buang duplikat berdasarkan `id`.

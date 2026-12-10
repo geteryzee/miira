@@ -214,6 +214,7 @@ fun calculateDailySpend(
     transactions.forEach { transaction ->
         if (transaction.kind == TransactionKind.EXPENSE &&
             transaction.category in dailyCategoryIds &&
+            !SystemCategories.isSystem(transaction.category) &&
             transaction.occurredAt.startsWith(date)
         ) {
             spent = safeAdd(spent, transaction.amount)

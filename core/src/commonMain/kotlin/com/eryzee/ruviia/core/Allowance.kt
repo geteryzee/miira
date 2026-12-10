@@ -45,7 +45,10 @@ fun MergedState.dailyAllowance(date: String, dailyCategoryIds: Set<String>): Dai
     transactions.values.forEach { transaction ->
         val day = epochDayOf(transaction.occurredAt.take(DATE_LENGTH)) ?: return@forEach
         if (day < today && (firstDay == null || day < firstDay!!)) firstDay = day
-        if (transaction.kind == TransactionKind.EXPENSE && transaction.category in dailyCategoryIds) {
+        if (transaction.kind == TransactionKind.EXPENSE &&
+            transaction.category in dailyCategoryIds &&
+            !SystemCategories.isSystem(transaction.category)
+        ) {
             spentByDay[day] = safeAdd(spentByDay[day] ?: 0L, transaction.amount)
         }
     }
