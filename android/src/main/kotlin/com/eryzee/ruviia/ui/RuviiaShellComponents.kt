@@ -28,16 +28,23 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -46,6 +53,7 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -71,6 +79,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -480,8 +489,9 @@ fun Sheet(
         ),
     ) {
         val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
-        LaunchedEffect(dialogWindow) {
-            dialogWindow?.setDimAmount(0f)
+        DisposableEffect(dialogWindow) {
+            configureModalDialogWindow(dialogWindow)
+            onDispose {}
         }
         SheetOverlay(
             title = title,
@@ -505,6 +515,7 @@ private fun SheetOverlay(
 ) {
     val c = currentColors()
     val s = currentShadows()
+    val focusManager = LocalFocusManager.current
     val reduceMotion = rememberReduceMotion()
     val scope = rememberCoroutineScope()
     val sheetEasing = CubicBezierEasing(
@@ -541,104 +552,113 @@ private fun SheetOverlay(
     val scrimColor = c.scrim.copy(alpha = c.scrim.alpha * arrive.value)
     val closeDescription = stringResource(R.string.sheet_close)
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(scrimColor)
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onDismiss,
-            ),
-        contentAlignment = Alignment.BottomCenter,
-    ) {
-        Column(
-            modifier = modifier
-                .padding(top = Tokens.Spacing.xxxl)
-                .fillMaxWidth()
-                .onGloballyPositioned { sheetHeightPx = it.size.height.toFloat() }
-                .graphicsLayer {
-                    val slideOffset = (1f - arrive.value) * sheetHeightPx.coerceAtLeast(1f)
-                    translationY = slideOffset + dragOffsetY.value
-                }
-                .dropShadow(shadowOf(s.dialog).drop, sheetShape)
-                .clip(sheetShape)
-                .background(panelColor)
-                .navigationBarsPadding()
-                .pointerInput(Unit) { detectTapGestures {} },
+    Box(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(scrimColor)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onDismiss,
+                ),
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .imePadding(),
+            contentAlignment = Alignment.BottomCenter,
         ) {
-            Box(
-                modifier = Modifier
+            Column(
+                modifier = modifier
+                    .padding(top = Tokens.Spacing.xxxl)
                     .fillMaxWidth()
-                    .defaultMinSize(minHeight = Tokens.Interaction.touchTargetAndroid)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        role = Role.Button,
-                        onClick = onDismiss,
-                    )
-                    .pointerInput(Unit) {
-                        detectVerticalDragGestures(
-                            onDragStart = { lastVelocity = 0f },
-                            onVerticalDrag = { change, dragAmount ->
-                                change.consume()
-                                lastVelocity = dragAmount
-                                scope.launch {
-                                    val next = (dragOffsetY.value + dragAmount).coerceAtLeast(0f)
-                                    dragOffsetY.snapTo(next)
-                                }
-                            },
-                            onDragEnd = {
-                                val threshold = sheetHeightPx / 3f
-                                val fastDown = lastVelocity > with(density) { Tokens.Spacing.md.toPx() }
-                                if (dragOffsetY.value > threshold || (fastDown && dragOffsetY.value > 0f)) {
-                                    onDismiss()
-                                } else {
-                                    scope.launch {
-                                        dragOffsetY.animateTo(
-                                            targetValue = 0f,
-                                            animationSpec = tween(
-                                                durationMillis = if (reduceMotion) 0 else Tokens.Motion.slowMillis,
-                                                easing = sheetEasing,
-                                            ),
-                                        )
-                                    }
-                                }
-                            },
-                            onDragCancel = {
-                                scope.launch { dragOffsetY.snapTo(0f) }
-                            },
-                        )
+                    .onGloballyPositioned { sheetHeightPx = it.size.height.toFloat() }
+                    .graphicsLayer {
+                        val slideOffset = (1f - arrive.value) * sheetHeightPx.coerceAtLeast(1f)
+                        translationY = slideOffset + dragOffsetY.value
                     }
-                    .semantics { contentDescription = closeDescription },
-                contentAlignment = Alignment.Center,
+                    .dropShadow(shadowOf(s.dialog).drop, sheetShape)
+                    .clip(sheetShape)
+                    .background(panelColor)
+                    .windowInsetsPadding(WindowInsets.navigationBars.exclude(WindowInsets.ime))
+                    .pointerInput(Unit) { detectTapGestures { focusManager.clearFocus() } },
             ) {
                 Box(
                     modifier = Modifier
-                        .width(Tokens.Spacing.xxl + Tokens.Spacing.sm)
-                        .height(Tokens.Spacing.xs)
-                        .clip(RoundedCornerShape(Tokens.Radius.pill))
-                        .background(c.lineStrong.copy(alpha = 0.5f)),
-                )
-            }
-            if (!hideTitle) {
-                Text(
-                    text = title,
-                    modifier = Modifier.padding(
-                        start = Tokens.Spacing.card,
-                        end = Tokens.Spacing.card,
-                        bottom = Tokens.Spacing.sm,
-                    ),
-                    style = Tokens.Typography.title.merge(TextStyle(color = c.inkPrimary)),
-                )
-            }
-            CompositionLocalProvider(LocalFieldSurfaceRaised provides (ground == SheetGround.Raised)) {
-                Column(
-                    modifier = Modifier
                         .fillMaxWidth()
-                        .verticalScroll(rememberScrollState()),
-                    content = content,
-                )
+                        .defaultMinSize(minHeight = Tokens.Interaction.touchTargetAndroid)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            role = Role.Button,
+                            onClick = onDismiss,
+                        )
+                        .pointerInput(Unit) {
+                            detectVerticalDragGestures(
+                                onDragStart = { lastVelocity = 0f },
+                                onVerticalDrag = { change, dragAmount ->
+                                    change.consume()
+                                    lastVelocity = dragAmount
+                                    scope.launch {
+                                        val next = (dragOffsetY.value + dragAmount).coerceAtLeast(0f)
+                                        dragOffsetY.snapTo(next)
+                                    }
+                                },
+                                onDragEnd = {
+                                    val threshold = sheetHeightPx / 3f
+                                    val fastDown = lastVelocity > with(density) { Tokens.Spacing.md.toPx() }
+                                    if (dragOffsetY.value > threshold || (fastDown && dragOffsetY.value > 0f)) {
+                                        onDismiss()
+                                    } else {
+                                        scope.launch {
+                                            dragOffsetY.animateTo(
+                                                targetValue = 0f,
+                                                animationSpec = tween(
+                                                    durationMillis = if (reduceMotion) 0 else Tokens.Motion.slowMillis,
+                                                    easing = sheetEasing,
+                                                ),
+                                            )
+                                        }
+                                    }
+                                },
+                                onDragCancel = {
+                                    scope.launch { dragOffsetY.snapTo(0f) }
+                                },
+                            )
+                        }
+                        .semantics { contentDescription = closeDescription },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(Tokens.Spacing.xxl + Tokens.Spacing.sm)
+                            .height(Tokens.Spacing.xs)
+                            .clip(RoundedCornerShape(Tokens.Radius.pill))
+                            .background(c.lineStrong.copy(alpha = 0.5f)),
+                    )
+                }
+                if (!hideTitle) {
+                    Text(
+                        text = title,
+                        modifier = Modifier.padding(
+                            start = Tokens.Spacing.card,
+                            end = Tokens.Spacing.card,
+                            bottom = Tokens.Spacing.sm,
+                        ),
+                        style = Tokens.Typography.title.merge(TextStyle(color = c.inkPrimary)),
+                    )
+                }
+                CompositionLocalProvider(LocalFieldSurfaceRaised provides (ground == SheetGround.Raised)) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f, fill = false)
+                            .verticalScroll(rememberScrollState()),
+                        content = content,
+                    )
+                }
             }
         }
     }
@@ -1070,6 +1090,7 @@ fun ToastBanner(
     if (toast == null) return
     val c = currentColors()
     val s = currentShadows()
+    val focusManager = LocalFocusManager.current
     val reduceMotion = rememberReduceMotion()
     val scope = rememberCoroutineScope()
     val easing = CubicBezierEasing(

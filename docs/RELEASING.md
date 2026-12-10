@@ -170,6 +170,7 @@ Pastikan sidik jari `SHA-256` sertifikat pada APK identik dengan keystore rilis 
 ## 9. Catatan build release lokal (untuk kontributor / build sendiri)
 
 - `:android:assembleDebug` dan `:android:connectedDebugAndroidTest` berjalan tanpa keystore atau secrets.
+- Build debug memakai package `com.eryzee.ruviia.debug` dan `versionName` berakhiran `-debug`, sehingga terpasang berdampingan dengan APK rilis (`com.eryzee.ruviia`) tanpa menimpa atau menghapus datanya. Versi yang berjalan tampil di bagian bawah layar **Atur**.
 - `:android:assembleRelease` secara bawaan **gagal cepat** bila kredensial signing tidak lengkap, agar APK rilis tidak pernah terbit tanpa tanda tangan secara tidak sengaja.
 - Untuk build release bertanda tangan sendiri secara lokal, salin kredensial ke file `keystore.properties` di root repo (sudah di-gitignore; **jangan di-commit**) berisi `storeFile`, `storePassword`, `keyAlias`, dan `keyPassword`.
 - Untuk sekadar menguji kompilasi release lokal tanpa menandatangani APK:

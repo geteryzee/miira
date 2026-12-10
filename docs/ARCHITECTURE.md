@@ -95,8 +95,11 @@ Wajib ada test berbasis tabel untuk semua baris di atas, plus kasus negatif.
 default dapat dipilih pengguna (awal `tunai`); pilihan sumber di Beranda berlaku bila input tidak
 memuat `@akun`. Letakkan alias terdaftar di akhir input, misalnya `kopi 25rb @gopay`; alias setelah
 `@` mengesampingkan pilihan untuk transaksi itu, mengunci pemilih sumber, dan dihapus dari catatan.
-Alias tidak dikenal menghasilkan error. Angka setelah `odo` dan angka dengan akhiran `L` tidak
-dihitung sebagai nominal.
+Alias tidak dikenal menghasilkan error. Angka setelah `odo`, angka dengan akhiran `L`, dan angka/pecahan
+kuantitas dengan satuan non-rupiah (mis. `500gr`, `5kg`, `3 ikat`, `1/2 kg`, `2pcs`, `2x`) tetap masuk
+catatan dan tidak dihitung sebagai nominal. Variasi prefiks `Rp.` / spasi sufiks (`rp 15 k`, `rp. 5000`,
+`1 jt`) serta desimal/pecahan dengan sufiks (`0.5 jt`, `1/2 jt`, `1,5 rb`) didukung selama habis dibagi
+bilangan bulat rupiah.
 Nominal ambigu/invalid ditolak. Input bensin tanpa liter aktual menghasilkan perkiraan hanya jika
 harga per liter diberikan dari riwayat setting; harga tidak pernah ditanam di kode.
 

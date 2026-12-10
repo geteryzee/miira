@@ -6,6 +6,7 @@ import android.os.Looper
 import android.database.sqlite.SQLiteException
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import com.eryzee.ruviia.data.LedgerSnapshot
 import com.eryzee.ruviia.data.OfflineLedgerRepository
 import com.eryzee.ruviia.theme.RuviiaTheme
@@ -18,6 +19,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var repository: OfflineLedgerRepository
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         repository = OfflineLedgerRepository(applicationContext)
         setContent {

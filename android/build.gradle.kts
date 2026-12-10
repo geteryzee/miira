@@ -87,6 +87,12 @@ android {
     }
 
     buildTypes {
+        getByName("debug") {
+            // A7: debug terpasang berdampingan dengan APK rilis, jadi memasang debug tidak
+            // menimpa (atau memaksa uninstall) aplikasi rilis beserta datanya.
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-debug"
+        }
         getByName("release") {
             isMinifyEnabled = false
             if (hasCompleteSigning && resolvedStoreFile != null) {
@@ -97,6 +103,8 @@ android {
 
     buildFeatures {
         compose = true
+        // #26: versionName APK yang berjalan ditampilkan di layar Atur.
+        buildConfig = true
     }
 
     compileOptions {

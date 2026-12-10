@@ -2,6 +2,7 @@ package com.eryzee.ruviia.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,7 +29,9 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import com.eryzee.ruviia.R
@@ -59,6 +62,7 @@ internal fun RuviiaApp(
 ) {
     val c = currentColors()
     val resources = LocalContext.current.resources
+    val focusManager = LocalFocusManager.current
 
     var snapshot by remember { mutableStateOf<LedgerSnapshot?>(null) }
     var page by remember { mutableStateOf(LedgerPage.HOME) }
@@ -151,7 +155,10 @@ internal fun RuviiaApp(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .background(c.background),
+                .background(c.background)
+                .pointerInput(Unit) {
+                    detectTapGestures(onTap = { focusManager.clearFocus() })
+                },
         ) {
             CompositionLocalProvider(LocalContentColor provides c.inkPrimary) {
                 when {
@@ -341,6 +348,7 @@ internal fun RuviiaApp(
             activeId = activeNavId,
             moreOpen = moreOpen,
             onSelect = { selectedId ->
+                focusManager.clearFocus()
                 moreOpen = false
                 page = when (selectedId) {
                     "home" -> LedgerPage.HOME
@@ -350,7 +358,10 @@ internal fun RuviiaApp(
                     else -> page
                 }
             },
-            onOpenMore = { moreOpen = true },
+            onOpenMore = {
+                focusManager.clearFocus()
+                moreOpen = true
+            },
         )
     }
 

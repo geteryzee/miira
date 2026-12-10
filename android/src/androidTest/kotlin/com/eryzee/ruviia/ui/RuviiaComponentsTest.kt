@@ -13,7 +13,9 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
@@ -222,6 +224,160 @@ class RuviiaComponentsTest {
             }
         } finally {
             composeRule.mainClock.autoAdvance = true
+        }
+    }
+
+    @Test
+    fun sheetAcceptsTextInputAndKeepsSheetOpenOnPanelTap() {
+        var openState = true
+        var categoryValue = ""
+        composeRule.setContent {
+            RuviiaTheme {
+                var open by remember { mutableStateOf(true) }
+                var name by remember { mutableStateOf("") }
+                Sheet(
+                    open = open,
+                    onOpenChange = {
+                        open = it
+                        openState = it
+                    },
+                    title = "Ubah kategori",
+                    ground = SheetGround.Raised,
+                ) {
+                    TextField(
+                        label = "Nama kategori",
+                        value = name,
+                        onValueChange = {
+                            name = it
+                            categoryValue = it
+                        },
+                        singleLine = true,
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithText("Ubah kategori").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Nama kategori").performTextInput("Jajan malam")
+        composeRule.onNodeWithText("Ubah kategori").performClick()
+        composeRule.waitUntil(timeoutMillis = 2_000L) {
+            composeRule.onAllNodesWithText("Ubah kategori").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("Ubah kategori").assertIsDisplayed()
+        composeRule.runOnIdle {
+            assertTrue(openState)
+            assertEquals("Jajan malam", categoryValue)
+        }
+    }
+
+    @Test
+    fun comboboxFiltersOptionsAndSelectsMatch() {
+        var selected: String? = null
+        composeRule.setContent {
+            RuviiaTheme {
+                var value by remember { mutableStateOf<String?>(null) }
+                Combobox(
+                    label = "Kategori",
+                    options = listOf(
+                        ComboboxOption("makan", "Makan", "warung, bakso", testTag = "combo-makan"),
+                        ComboboxOption("lain-lain", "Lain-lain", "umum", testTag = "combo-lain"),
+                    ),
+                    value = value,
+                    onValueChange = {
+                        value = it
+                        selected = it
+                    },
+                    placeholder = "Cari kategori…",
+                )
+            }
+        }
+
+        composeRule.onNodeWithContentDescription("Kategori").performTextInput("lain")
+        composeRule.onNodeWithTag("combo-lain").assertIsDisplayed()
+        composeRule.onNodeWithTag("combo-makan").assertDoesNotExist()
+        composeRule.onNodeWithTag("combo-lain").performClick()
+        composeRule.runOnIdle {
+            assertEquals("lain-lain", selected)
+        }
+    }
+
+    @Test
+    fun dialogAcceptsTextInputKeepsFooterVisibleAndClearsFocusOnCardTap() {
+        var openState = true
+        var savedAmount = ""
+        var savedNote = ""
+        var saveClicked = false
+        composeRule.setContent {
+            RuviiaTheme {
+                var open by remember { mutableStateOf(true) }
+                var amount by remember { mutableStateOf("") }
+                var note by remember { mutableStateOf("") }
+                if (open) {
+                    Dialog(
+                        onDismissRequest = {
+                            open = false
+                            openState = false
+                        },
+                        children = {
+                            DialogContent(
+                                title = "Ubah transaksi",
+                                children = {
+                                    TextField(
+                                        label = "Nominal",
+                                        value = amount,
+                                        onValueChange = {
+                                            amount = it
+                                            savedAmount = it
+                                        },
+                                        singleLine = true,
+                                    )
+                                    TextField(
+                                        label = "Catatan",
+                                        value = note,
+                                        onValueChange = {
+                                            note = it
+                                            savedNote = it
+                                        },
+                                        singleLine = true,
+                                    )
+                                },
+                                footer = {
+                                    Button(
+                                        variant = ButtonVariant.Ghost,
+                                        onClick = {
+                                            open = false
+                                            openState = false
+                                        },
+                                    ) {
+                                        Text("Batal")
+                                    }
+                                    Button(
+                                        variant = ButtonVariant.Primary,
+                                        onClick = { saveClicked = true },
+                                    ) {
+                                        Text("Simpan")
+                                    }
+                                },
+                            )
+                        },
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithText("Ubah transaksi").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Nominal").performTextInput("15000")
+        composeRule.onNodeWithContentDescription("Catatan").performTextInput("Bakso")
+        composeRule.onNodeWithText("Ubah transaksi").performClick()
+        composeRule.waitUntil(timeoutMillis = 2_000L) {
+            composeRule.onAllNodesWithText("Ubah transaksi").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("Simpan").assertIsDisplayed().performClick()
+        composeRule.runOnIdle {
+            assertTrue(openState)
+            assertEquals("15000", savedAmount)
+            assertEquals("Bakso", savedNote)
+            assertTrue(saveClicked)
         }
     }
 }

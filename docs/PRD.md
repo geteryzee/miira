@@ -57,10 +57,14 @@ Asumsi: mayoritas pengguna memakai Android dan punya akun Google. Pengguna iPhon
 - Pengguna mengatur jatah harian untuk kategori "harian" (default: makan, jajan, transport, bensin, parkir, kopi). Produk Digital, Langganan & Subskripsi, dan Lain-lain tidak masuk jatah harian secara default.
 - Rumus: `sisa_hari_ini = jatah_dasar + carry_kemarin − terpakai_hari_ini`.
 - Carry boleh positif (hemat kemarin) atau negatif (overbudget kemarin). Ada opsi untuk mematikan carry atau membatasinya.
+- Carry dihitung mulai tanggal mulai jatah (`allowance.startDate`), yang diisi saat onboarding atau saat jatah harian pertama kali disimpan di Pengaturan. Data lama tanpa tanggal mulai tetap dihitung sejak transaksi pertama (ADR-022).
+- Tampilan di layar utama menjelaskan asal angka sisa jatah: jatah dasar, carry kemarin, dan terpakai hari ini.
 - Ditampilkan besar di layar utama. Tersedia widget layar utama Android (boleh menyusul di Fase 2 kalau memperlambat MVP).
 
 **F3. Dompet tunai + hitung ulang isi dompet**
 - Menu Pemasukan mencatat pemasukan atau saldo awal ke akun tunai, bank, atau e-wallet yang terdaftar. Pemasukan menambah saldo akun dan tidak mengurangi jatah harian.
+- Saldo dompet tidak boleh negatif (ADR-021). Saldo awal bisa diisi di layar Onboarding saat aplikasi pertama dibuka (ADR-022).
+- Jaring pengaman saldo kurang: bila pengeluaran baru atau perubahan transaksi membuat saldo dompet negatif, aplikasi menyebut kekurangannya dan menawarkan satu aksi **Catat sebagai saldo tak tercatat & simpan**. Aksi ini mencatat pemasukan penyesuaian sebesar kekurangan (kategori `tunai-tak-tercatat` untuk tunai, `penyesuaian-saldo` untuk akun lain) lalu menyimpan pengeluarannya. Transfer dari akun yang saldonya kurang tetap ditolak tanpa aksi ini (ADR-022).
 - Tarik tunai dicatat sebagai **transfer** (rekening → tunai), bukan pengeluaran.
 - Transfer hanya memakai akun yang terdaftar di Dompet (akun tunai bawaan tetap tersedia); ID, nama, atau alias akun dikenali.
 - Pemilihan akun untuk pemasukan dan kedua sisi transfer memakai dropdown dari daftar akun yang dikelola di Dompet.
@@ -126,6 +130,7 @@ Asumsi: mayoritas pengguna memakai Android dan punya akun Google. Pengguna iPhon
 4. **Bensin:** biaya per periode, liter perkiraan, km/liter (jika ada data odometer).
 5. **Dompet:** saldo per akun, hitung ulang tunai, transfer.
 6. **Pengaturan:** jatah harian, carry, kategori, harga bensin, rute rutin, sync, sumber notifikasi, enkripsi, cek update.
+7. **Onboarding:** satu layar saat aplikasi pertama dibuka (log event lokal kosong): uang tunai sekarang, akun lain beserta saldo (opsional), jatah harian (opsional), tombol **Mulai** dan **Lewati** (ADR-022).
 
 ## 11. Pertanyaan terbuka
 

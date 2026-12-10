@@ -33,11 +33,28 @@ enum class QuickEntryFailure {
 }
 
 object QuickEntryParser {
+    private data class AmountToken(
+        val range: IntRange,
+        val valueText: String,
+        val suffix: String,
+        val isFraction: Boolean = false,
+        val numeratorText: String = "",
+        val denominatorText: String = "",
+    )
+
     private val numberPattern = Regex(
         """(\d+(?:[.,]\d+)?)(?:\s*(ribu|rb|k|juta|jt))?""",
         RegexOption.IGNORE_CASE,
     )
+    private val fractionPattern = Regex(
+        """(\d+)\s*/\s*(\d+)(?:\s*(ribu|rb|k|juta|jt))?""",
+        RegexOption.IGNORE_CASE,
+    )
     private val literPattern = Regex("""\d+(?:[.,]\d+)?\s*L\b""", RegexOption.IGNORE_CASE)
+    private val unitPattern = Regex(
+        """(?:\d+\s*/\s*\d+|\d+(?:[.,]\d+)?)\s*(?:gr|gram|g|kg|mg|ons|ml|cc|pcs|buah|biji|bks|bungkus|pak|pack|box|dus|btl|botol|klg|kaleng|sct|sachet|porsi|gelas|cup|lbr|lembar|roll|lusin|kodi|kali|cm|mm|km|gb|mb|tb|x|ikat|butir|potong|ekor|papan|siung|batang|helai|pasang|piring|mangkuk|mangkok|cangkir|kantong|strip|sisir|unit|set|tiket|orang|org|hari|jam|menit|malam|bulan|tahun)\b""",
+        RegexOption.IGNORE_CASE,
+    )
     private val odometerPattern = Regex("""\bodo\s+(\d+)\b""", RegexOption.IGNORE_CASE)
     private val tagPattern = Regex("""#([A-Za-z0-9_-]+)""")
     private val accountPattern = Regex("""@([A-Za-z0-9_-]+)""")
@@ -54,26 +71,71 @@ object QuickEntryParser {
 
         val literMatches = literPattern.findAll(input).toList()
         val odometerMatches = odometerPattern.findAll(input).toList()
-        val numberMatches = numberPattern.findAll(input).filterNot { match ->
-            isInsideOdometer(input, match.range.first) ||
-                literMatches.any { match.range.first >= it.range.first && match.range.last <= it.range.last }
+        val tagMatches = tagPattern.findAll(input).toList()
+        val accountMatches = accountPattern.findAll(input).toList()
+        val unitMatches = unitPattern.findAll(input).filter { match ->
+            input.getOrNull(match.range.first - 1)?.isLetterOrDigit() != true
         }.toList()
 
-        if (numberMatches.isEmpty()) return QuickEntryResult.Failure(QuickEntryFailure.MISSING_AMOUNT)
-        if (numberMatches.any { input.getOrNull(it.range.first - 1) == '-' }) {
+        val fractionTokens = fractionPattern.findAll(input).filterNot { match ->
+            isInsideOdometer(input, match.range.first) ||
+                overlapsAny(match, literMatches) ||
+                overlapsAny(match, tagMatches) ||
+                overlapsAny(match, accountMatches) ||
+                overlapsAny(match, unitMatches) ||
+                input.getOrNull(match.range.last + 1)?.isLetter() == true ||
+                !hasValidLeadingBoundary(match.range.first, input, emptyList())
+        }.map { match ->
+            AmountToken(
+                range = match.range,
+                valueText = match.value,
+                suffix = match.groupValues[3],
+                isFraction = true,
+                numeratorText = match.groupValues[1],
+                denominatorText = match.groupValues[2],
+            )
+        }.toList()
+
+        val fractionRanges = fractionTokens.map(AmountToken::range)
+        val rawNumberMatches = numberPattern.findAll(input).toList()
+        val numberTokens = rawNumberMatches.filterNot { match ->
+            isInsideOdometer(input, match.range.first) ||
+                overlapsAny(match, literMatches) ||
+                overlapsAny(match, tagMatches) ||
+                overlapsAny(match, accountMatches) ||
+                overlapsAny(match, unitMatches) ||
+                overlapsRanges(match.range, fractionRanges) ||
+                input.getOrNull(match.range.last + 1)?.isLetter() == true ||
+                !hasValidLeadingBoundary(match.range.first, input, rawNumberMatches)
+        }.map { match ->
+            AmountToken(
+                range = match.range,
+                valueText = match.groupValues[1],
+                suffix = match.groupValues[2],
+            )
+        }.toList()
+
+        val candidates = (fractionTokens + numberTokens).sortedBy { it.range.first }
+        if (candidates.isEmpty()) return QuickEntryResult.Failure(QuickEntryFailure.MISSING_AMOUNT)
+        if (candidates.any { input.getOrNull(it.range.first - 1) == '-' }) {
             return QuickEntryResult.Failure(QuickEntryFailure.INVALID_AMOUNT)
         }
 
-        val amount = when (numberMatches.size) {
-            1 -> parseAmount(numberMatches.single())
+        val selectedTokens = selectAmountTokens(candidates, input)
+        val amount = when (selectedTokens.size) {
+            1 -> parseAmount(selectedTokens.single())
                 ?: return QuickEntryResult.Failure(
-                    if (numberMatches.single().groupValues[2].isEmpty()) {
+                    if (!selectedTokens.single().isFraction &&
+                        selectedTokens.single().suffix.isEmpty() &&
+                        (selectedTokens.single().valueText.contains(',') || selectedTokens.single().valueText.contains('.')) &&
+                        !Regex("""\d{1,3}(?:\.\d{3})+""").matches(selectedTokens.single().valueText)
+                    ) {
                         QuickEntryFailure.AMBIGUOUS_AMOUNT
                     } else {
                         QuickEntryFailure.INVALID_AMOUNT
                     },
                 )
-            2 -> parseCombinedAmount(numberMatches[0], numberMatches[1], input)
+            2 -> parseCombinedAmount(selectedTokens[0], selectedTokens[1], input)
                 ?: return QuickEntryResult.Failure(QuickEntryFailure.MULTIPLE_AMOUNTS)
             else -> return QuickEntryResult.Failure(QuickEntryFailure.MULTIPLE_AMOUNTS)
         }
@@ -99,7 +161,7 @@ object QuickEntryParser {
         }
         val account = matchedAccount?.id ?: defaultAccount
         val tags = tagPattern.findAll(input).map { it.groupValues[1] }.toList()
-        val note = removeTokens(input, numberMatches, literMatches, odometerMatches)
+        val note = removeTokens(input, selectedTokens.map(AmountToken::range), literMatches, odometerMatches)
         val hasFuel = fuelPattern.containsMatchIn(input)
         val isEstimated = hasFuel && literMatches.isEmpty()
         val fuel = if (hasFuel || literMatches.isNotEmpty() || odometerMatches.isNotEmpty() || fullPattern.containsMatchIn(input)) {
@@ -129,29 +191,141 @@ object QuickEntryParser {
     private fun isInsideOdometer(input: String, index: Int): Boolean =
         odometerPattern.findAll(input).any { index >= it.range.first && index <= it.range.last }
 
-    private fun parseAmount(match: MatchResult): Long? {
-        val number = match.groupValues[1]
-        val suffix = match.groupValues[2].lowercase()
+    private fun overlapsAny(match: MatchResult, spans: List<MatchResult>): Boolean =
+        spans.any { match.range.first <= it.range.last && match.range.last >= it.range.first }
+
+    private fun overlapsRanges(range: IntRange, ranges: List<IntRange>): Boolean =
+        ranges.any { range.first <= it.last && range.last >= it.first }
+
+    private fun hasValidLeadingBoundary(
+        start: Int,
+        input: String,
+        rawNumberMatches: List<MatchResult>,
+    ): Boolean {
+        val previous = input.getOrNull(start - 1) ?: return true
+        if (!previous.isLetterOrDigit()) return true
+        if (start >= 2 &&
+            input.substring(start - 2, start).equals("Rp", ignoreCase = true) &&
+            input.getOrNull(start - 3)?.isLetterOrDigit() != true
+        ) {
+            return true
+        }
+        return rawNumberMatches.any { prior ->
+            prior.range.last == start - 1 &&
+                prior.groupValues[2].lowercase() in setOf("jt", "juta")
+        }
+    }
+
+    private fun selectAmountTokens(candidates: List<AmountToken>, input: String): List<AmountToken> {
+        if (candidates.size <= 1) return candidates
+        val nonQuantity = candidates.filterNot { isSmallQuantityBeforeWord(it, input) }
+        if (nonQuantity.isEmpty() || nonQuantity.size == candidates.size) return candidates
+        val resolved = when (nonQuantity.size) {
+            1 -> parseAmount(nonQuantity.single())
+            2 -> parseCombinedAmount(nonQuantity[0], nonQuantity[1], input)
+            else -> null
+        }
+        return if (resolved != null && resolved > 0L) nonQuantity else candidates
+    }
+
+    private fun isSmallQuantityBeforeWord(token: AmountToken, input: String): Boolean {
+        if (token.suffix.isNotEmpty()) return false
+        if (hasRpPrefixWithOptionalSpace(input, token.range.first)) return false
+
+        val isSmall = if (token.isFraction) {
+            val num = token.numeratorText.toLongOrNull() ?: return false
+            val den = token.denominatorText.toLongOrNull() ?: return false
+            num > 0L && den > 0L && num / den < 100L
+        } else {
+            val text = token.valueText
+            if (text.all(Char::isDigit)) {
+                val whole = text.toLongOrNull() ?: return false
+                whole in 1L..99L
+            } else {
+                if (Regex("""\d{1,3}(?:\.\d{3})+""").matches(text)) return false
+                val separator = text.firstOrNull { it == ',' || it == '.' } ?: return false
+                if (text.count { it == separator } != 1) return false
+                val whole = text.substringBefore(separator).toLongOrNull() ?: return false
+                whole in 0L..99L
+            }
+        }
+        if (!isSmall) return false
+
+        val after = input.substring(token.range.last + 1)
+        if (after.isEmpty() || !after[0].isWhitespace()) return false
+        val trimmed = after.trimStart()
+        if (trimmed.isEmpty() || !trimmed[0].isLetter()) return false
+        val followingWord = trimmed.takeWhile(Char::isLetter).lowercase()
+        return followingWord != "rp"
+    }
+
+    private fun hasRpPrefixWithOptionalSpace(input: String, start: Int): Boolean {
+        val before = input.substring(0, start).trimEnd()
+        val endWithoutDot = if (before.endsWith('.')) before.dropLast(1) else before
+        if (endWithoutDot.length < 2) return false
+        val tail = endWithoutDot.takeLast(2)
+        if (!tail.equals("rp", ignoreCase = true)) return false
+        val charBeforeRp = endWithoutDot.getOrNull(endWithoutDot.length - 3)
+        return charBeforeRp == null || !charBeforeRp.isLetterOrDigit()
+    }
+
+    private fun parseAmount(token: AmountToken): Long? {
+        val suffix = token.suffix.lowercase()
+        if (token.isFraction) {
+            val multiplier = when (suffix) {
+                "rb", "ribu", "k" -> 1_000L
+                "jt", "juta" -> 1_000_000L
+                else -> return null
+            }
+            return parseFractionAmount(token.numeratorText, token.denominatorText, multiplier)
+        }
+        val number = token.valueText
         return when (suffix) {
-            "rb", "ribu", "k" -> parseInteger(number)?.multiplyOrNull(1_000L)
+            "rb", "ribu", "k" -> parseThousands(number)
             "jt", "juta" -> parseMillions(number)
             else -> parsePlainRupiah(number)
         }
     }
 
-    private fun parseCombinedAmount(first: MatchResult, second: MatchResult, input: String): Long? {
-        val firstSuffix = first.groupValues[2].lowercase()
-        val secondSuffix = second.groupValues[2].lowercase()
+    private fun parseCombinedAmount(first: AmountToken, second: AmountToken, input: String): Long? {
+        if (first.isFraction || second.isFraction) return null
+        val firstSuffix = first.suffix.lowercase()
+        val secondSuffix = second.suffix.lowercase()
         if (firstSuffix !in setOf("jt", "juta")) return null
-        if (second.groupValues[1].contains(',') || second.groupValues[1].contains('.')) return null
+        if (second.valueText.contains(',') || second.valueText.contains('.')) return null
         if (secondSuffix !in setOf("", "rb", "ribu", "k")) return null
 
         val between = input.substring(first.range.last + 1, second.range.first)
         if (between.isNotEmpty() && !between.all(Char::isWhitespace)) return null
 
-        val millions = parseMillions(first.groupValues[1]) ?: return null
-        val remainder = parseInteger(second.groupValues[1])?.multiplyOrNull(1_000L) ?: return null
+        val millions = parseMillions(first.valueText) ?: return null
+        val remainder = parseInteger(second.valueText)?.multiplyOrNull(1_000L) ?: return null
         return millions.addOrNull(remainder)
+    }
+
+    private fun parseFractionAmount(numeratorText: String, denominatorText: String, multiplier: Long): Long? {
+        val num = parseInteger(numeratorText) ?: return null
+        val den = parseInteger(denominatorText) ?: return null
+        if (num <= 0L || den <= 0L) return null
+        val divisor = gcd(num, den)
+        val reducedNum = num / divisor
+        val reducedDen = den / divisor
+        if (multiplier % reducedDen != 0L) return null
+        return reducedNum.multiplyOrNull(multiplier / reducedDen)
+    }
+
+    private fun parseThousands(number: String): Long? {
+        val separator = number.firstOrNull { it == ',' || it == '.' }
+        if (separator == null) return parseInteger(number)?.multiplyOrNull(1_000L)
+        if (number.count { it == separator } != 1) return null
+
+        val parts = number.split(separator)
+        if (parts.size != 2 || parts[0].isEmpty() || parts[1].isEmpty() || parts[1].length > 2) return null
+        val whole = parseInteger(parts[0])?.multiplyOrNull(1_000L) ?: return null
+        val fraction = parseInteger(parts[1]) ?: return null
+        val scale = powerOfTen(parts[1].length) ?: return null
+        val fractionalRupiah = fraction.multiplyOrNull(1_000L / scale) ?: return null
+        return whole.addOrNull(fractionalRupiah)
     }
 
     private fun parsePlainRupiah(number: String): Long? {
@@ -198,20 +372,31 @@ object QuickEntryParser {
 
     private fun removeTokens(
         input: String,
-        amounts: List<MatchResult>,
+        amountRanges: List<IntRange>,
         liters: List<MatchResult>,
         odometers: List<MatchResult>,
     ): String {
         val chars = input.toCharArray()
-        (amounts + liters + odometers + tagPattern.findAll(input).toList() +
+        (amountRanges + (liters + odometers + tagPattern.findAll(input).toList() +
             accountPattern.findAll(input).toList() + fullPattern.findAll(input).toList()
-        ).forEach { match ->
-            for (index in match.range) chars[index] = ' '
+        ).map(MatchResult::range)).forEach { range ->
+            for (index in range) chars[index] = ' '
         }
-        Regex("""\bRp(?=\s|\d)""", RegexOption.IGNORE_CASE).findAll(chars.concatToString()).forEach { match ->
+        Regex("""\bRp\.?(?=\s|\d)""", RegexOption.IGNORE_CASE).findAll(chars.concatToString()).forEach { match ->
             for (index in match.range) chars[index] = ' '
         }
         return chars.concatToString().replace(Regex("""\s+"""), " ").trim().trim(',', '.', '-', ':')
+    }
+
+    private fun gcd(a: Long, b: Long): Long {
+        var x = a
+        var y = b
+        while (y != 0L) {
+            val t = x % y
+            x = y
+            y = t
+        }
+        return x
     }
 }
 

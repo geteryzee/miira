@@ -10,6 +10,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
@@ -24,16 +26,24 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -43,11 +53,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.KeyboardActionHandler
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -68,6 +83,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -76,9 +92,11 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -98,8 +116,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.material3.LocalTextStyle
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntOffset
@@ -115,7 +139,10 @@ import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import android.provider.Settings
 import android.view.HapticFeedbackConstants
+import android.view.Window
+import android.view.WindowManager
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.core.view.WindowCompat
 import com.eryzee.ruviia.R
 import com.eryzee.ruviia.theme.RuviiaTheme
 import com.eryzee.ruviia.theme.ShadowLayer
@@ -415,6 +442,149 @@ fun Input(
     placeholder: (@Composable () -> Unit)? = null,
 ) {
     val interaction = remember { MutableInteractionSource() }
+    InputFrame(
+        modifier = modifier,
+        size = size,
+        shape = shape,
+        numeric = numeric,
+        invalid = invalid,
+        enabled = enabled,
+        interaction = interaction,
+        iconStart = iconStart,
+        trailing = trailing,
+    ) { textStyle, placeholderStyle, cursorBrush ->
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            modifier = Modifier
+                .weight(1f)
+                .inputSemantics(contentDescription, errorMessage),
+            enabled = enabled,
+            singleLine = singleLine,
+            keyboardOptions = keyboardOptions,
+            keyboardActions = keyboardActions,
+            visualTransformation = visualTransformation,
+            interactionSource = interaction,
+            textStyle = textStyle,
+            cursorBrush = cursorBrush,
+        ) { innerTextField ->
+            InputDecoration(
+                showPlaceholder = value.isEmpty(),
+                placeholderStyle = placeholderStyle,
+                placeholder = placeholder,
+                innerTextField = innerTextField,
+            )
+        }
+    }
+}
+
+/**
+ * Varian [Input] berbasis [TextFieldState] dengan tampilan identik. Dipakai bila kolom perlu
+ * `KeyboardOptions(showKeyboardOnFocus = false)`, yang hanya dihormati BasicTextField berbasis
+ * state (mis. input cepat Beranda: fokus saat dibuka, keyboard muncul setelah diketuk, #12).
+ */
+@Composable
+fun Input(
+    state: TextFieldState,
+    modifier: Modifier = Modifier,
+    size: ButtonSize = ButtonSize.Medium,
+    shape: ButtonShape = ButtonShape.Default,
+    numeric: Boolean = false,
+    invalid: Boolean = false,
+    enabled: Boolean = true,
+    iconStart: (@Composable () -> Unit)? = null,
+    trailing: (@Composable () -> Unit)? = null,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    onKeyboardAction: KeyboardActionHandler? = null,
+    singleLine: Boolean = true,
+    contentDescription: String? = null,
+    errorMessage: String? = null,
+    placeholder: (@Composable () -> Unit)? = null,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    InputFrame(
+        modifier = modifier,
+        size = size,
+        shape = shape,
+        numeric = numeric,
+        invalid = invalid,
+        enabled = enabled,
+        interaction = interaction,
+        iconStart = iconStart,
+        trailing = trailing,
+    ) { textStyle, placeholderStyle, cursorBrush ->
+        BasicTextField(
+            state = state,
+            modifier = Modifier
+                .weight(1f)
+                .inputSemantics(contentDescription, errorMessage),
+            enabled = enabled,
+            textStyle = textStyle,
+            keyboardOptions = keyboardOptions,
+            onKeyboardAction = onKeyboardAction,
+            lineLimits = if (singleLine) TextFieldLineLimits.SingleLine else TextFieldLineLimits.Default,
+            interactionSource = interaction,
+            cursorBrush = cursorBrush,
+            decorator = { innerTextField ->
+                InputDecoration(
+                    showPlaceholder = state.text.isEmpty(),
+                    placeholderStyle = placeholderStyle,
+                    placeholder = placeholder,
+                    innerTextField = innerTextField,
+                )
+            },
+        )
+    }
+}
+
+private fun Modifier.inputSemantics(contentDescription: String?, errorMessage: String?): Modifier =
+    semantics {
+        if (!contentDescription.isNullOrBlank()) {
+            this.contentDescription = contentDescription
+        }
+        if (!errorMessage.isNullOrBlank()) {
+            error(errorMessage)
+        }
+    }
+
+@Composable
+private fun InputDecoration(
+    showPlaceholder: Boolean,
+    placeholderStyle: TextStyle,
+    placeholder: (@Composable () -> Unit)?,
+    innerTextField: @Composable () -> Unit,
+) {
+    val c = currentColors()
+    Box(
+        modifier = Modifier.fillMaxWidth(),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        if (placeholder != null && showPlaceholder) {
+            CompositionLocalProvider(
+                LocalTextStyle provides placeholderStyle,
+                LocalContentColor provides c.inkTertiary,
+            ) {
+                placeholder()
+            }
+        }
+        innerTextField()
+    }
+}
+
+/** Bingkai bersama kedua varian [Input]: tepi, ring fokus, bayangan well, ikon, dan gaya teks. */
+@Composable
+private fun InputFrame(
+    modifier: Modifier,
+    size: ButtonSize,
+    shape: ButtonShape,
+    numeric: Boolean,
+    invalid: Boolean,
+    enabled: Boolean,
+    interaction: MutableInteractionSource,
+    iconStart: (@Composable () -> Unit)?,
+    trailing: (@Composable () -> Unit)?,
+    field: @Composable RowScope.(textStyle: TextStyle, placeholderStyle: TextStyle, cursorBrush: Brush) -> Unit,
+) {
     val focused by interaction.collectIsFocusedAsState()
     val hovered by interaction.collectIsHoveredAsState()
     val c = currentColors()
@@ -510,43 +680,7 @@ fun Input(
                         }
                     }
                 }
-                BasicTextField(
-                    value = value,
-                    onValueChange = onValueChange,
-                    modifier = Modifier
-                        .weight(1f)
-                        .semantics {
-                            if (!contentDescription.isNullOrBlank()) {
-                                this.contentDescription = contentDescription
-                            }
-                            if (!errorMessage.isNullOrBlank()) {
-                                error(errorMessage)
-                            }
-                        },
-                    enabled = enabled,
-                    singleLine = singleLine,
-                    keyboardOptions = keyboardOptions,
-                    keyboardActions = keyboardActions,
-                    visualTransformation = visualTransformation,
-                    interactionSource = interaction,
-                    textStyle = textEntry.merge(TextStyle(color = textColor)),
-                    cursorBrush = SolidColor(c.accent),
-                ) { innerTextField ->
-                    Box(
-                        modifier = Modifier.fillMaxWidth(),
-                        contentAlignment = Alignment.CenterStart,
-                    ) {
-                        if (placeholder != null && value.isEmpty()) {
-                            CompositionLocalProvider(
-                                LocalTextStyle provides textEntry,
-                                LocalContentColor provides c.inkTertiary,
-                            ) {
-                                placeholder()
-                            }
-                        }
-                        innerTextField()
-                    }
-                }
+                field(textEntry.merge(TextStyle(color = textColor)), textEntry, SolidColor(c.accent))
                 trailing?.let {
                     Box(
                         modifier = Modifier.size(Tokens.Interaction.iconSm),
@@ -587,19 +721,14 @@ fun TextField(
     errorMessage: String? = null,
     placeholder: (@Composable () -> Unit)? = null,
 ) {
-    val c = currentColors()
-    val isError = error != null || invalid
-
-    Column(
+    TextFieldLayout(
+        label = label,
         modifier = modifier,
-        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(Tokens.Spacing.iconGap),
-    ) {
-        Text(
-            text = label,
-            style = Tokens.Typography.label.merge(
-                TextStyle(color = if (!enabled) c.inkDisabled else if (isError) c.danger else c.inkSecondary),
-            ),
-        )
+        hint = hint,
+        error = error,
+        invalid = invalid,
+        enabled = enabled,
+    ) { isError ->
         Input(
             value = value,
             onValueChange = onValueChange,
@@ -618,6 +747,81 @@ fun TextField(
             errorMessage = error,
             placeholder = placeholder,
         )
+    }
+}
+
+/** Varian [TextField] berbasis [TextFieldState]; lihat varian [Input] yang sama. */
+@Composable
+fun TextField(
+    label: String,
+    state: TextFieldState,
+    modifier: Modifier = Modifier,
+    hint: String? = null,
+    error: String? = null,
+    size: ButtonSize = ButtonSize.Medium,
+    shape: ButtonShape = ButtonShape.Default,
+    numeric: Boolean = false,
+    invalid: Boolean = false,
+    enabled: Boolean = true,
+    iconStart: (@Composable () -> Unit)? = null,
+    trailing: (@Composable () -> Unit)? = null,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    onKeyboardAction: KeyboardActionHandler? = null,
+    singleLine: Boolean = true,
+    placeholder: (@Composable () -> Unit)? = null,
+) {
+    TextFieldLayout(
+        label = label,
+        modifier = modifier,
+        hint = hint,
+        error = error,
+        invalid = invalid,
+        enabled = enabled,
+    ) { isError ->
+        Input(
+            state = state,
+            size = size,
+            shape = shape,
+            numeric = numeric,
+            invalid = isError,
+            enabled = enabled,
+            iconStart = iconStart,
+            trailing = trailing,
+            keyboardOptions = keyboardOptions,
+            onKeyboardAction = onKeyboardAction,
+            singleLine = singleLine,
+            contentDescription = label,
+            errorMessage = error,
+            placeholder = placeholder,
+        )
+    }
+}
+
+/** Label di atas, kolom, lalu pesan error/hint di bawah: dipakai kedua varian [TextField]. */
+@Composable
+private fun TextFieldLayout(
+    label: String,
+    modifier: Modifier,
+    hint: String?,
+    error: String?,
+    invalid: Boolean,
+    enabled: Boolean,
+    input: @Composable (isError: Boolean) -> Unit,
+) {
+    val c = currentColors()
+    val isError = error != null || invalid
+
+    Column(
+        modifier = modifier,
+        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(Tokens.Spacing.iconGap),
+    ) {
+        Text(
+            text = label,
+            style = Tokens.Typography.label.merge(
+                TextStyle(color = if (!enabled) c.inkDisabled else if (isError) c.danger else c.inkSecondary),
+            ),
+        )
+        input(isError)
         val message = error ?: hint
         if (message != null) {
             Text(
@@ -1297,6 +1501,11 @@ fun <T> Select(
                 val padBottomPx = with(density) { desiredPadBottom.roundToPx() }
                 val sideOffsetPx = with(density) { Tokens.Interaction.menuSideOffset.roundToPx() }
                 val collisionPaddingPx = with(density) { Tokens.Interaction.menuCollisionPadding.roundToPx() }
+                val topInsetPx = WindowInsets.statusBars.getTop(density)
+                val bottomInsetPx = maxOf(
+                    WindowInsets.ime.getBottom(density),
+                    WindowInsets.navigationBars.getBottom(density),
+                )
 
                 Popup(
                     popupPositionProvider = BelowOrAboveAnchor(
@@ -1307,6 +1516,8 @@ fun <T> Select(
                         padEndPx = padEndPx,
                         padTopPx = padTopPx,
                         padBottomPx = padBottomPx,
+                        topInsetPx = topInsetPx,
+                        bottomInsetPx = bottomInsetPx,
                     ),
                     onDismissRequest = { expanded = false },
                     properties = PopupProperties(focusable = true),
@@ -1443,6 +1654,407 @@ fun <T> Select(
                                         CheckIcon(color = c.accentText)
                                     }
                                 }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        val message = error ?: hint
+        if (message != null) {
+            Text(
+                text = message,
+                style = Tokens.Typography.caption.merge(
+                    TextStyle(color = if (isError) c.danger else c.inkTertiary),
+                ),
+            )
+        }
+    }
+}
+
+// ------------------------------------------------------------ Combobox
+// Port: components/molecules/Combobox (Combobox.module.css)
+
+data class ComboboxOption(
+    val value: String,
+    val label: String,
+    val description: String? = null,
+    val meta: String? = null,
+    val leading: (@Composable () -> Unit)? = null,
+    val testTag: String? = null,
+)
+
+@Composable
+fun Combobox(
+    label: String,
+    options: List<ComboboxOption>,
+    value: String?,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    onCreate: ((String) -> Unit)? = null,
+    createLabel: (@Composable (String) -> String)? = null,
+    placeholder: String = stringResource(R.string.combobox_search_placeholder),
+    emptyMessage: String = stringResource(R.string.combobox_empty),
+    hint: String? = null,
+    error: String? = null,
+    disabled: Boolean = false,
+) {
+    val c = currentColors()
+    val s = currentShadows()
+    val density = LocalDensity.current
+    val focusManager = LocalFocusManager.current
+    val isError = error != null
+    val chosen = options.firstOrNull { it.value == value }
+    var query by remember { mutableStateOf<String?>(null) }
+    var open by remember { mutableStateOf(false) }
+    var anchorWidthPx by remember { mutableIntStateOf(0) }
+    var anchorLeftPx by remember { mutableIntStateOf(0) }
+    var anchorRightGapPx by remember { mutableIntStateOf(0) }
+
+    val typed = query.orEmpty()
+    val shown = remember(options, typed) {
+        if (typed.isBlank()) {
+            options
+        } else {
+            options.filter { option ->
+                val haystack = if (option.description != null) {
+                    "${option.label} ${option.description}"
+                } else {
+                    option.label
+                }
+                haystack.contains(typed, ignoreCase = true)
+            }
+        }
+    }
+    val trimmed = typed.trim()
+    val exact = options.any { it.label.equals(trimmed, ignoreCase = true) }
+    val canCreate = onCreate != null && trimmed.isNotEmpty() && !exact
+    val rowCount = shown.size + if (canCreate) 1 else 0
+
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(Tokens.Spacing.iconGap),
+    ) {
+        Text(
+            text = label,
+            style = Tokens.Typography.label.merge(
+                TextStyle(color = if (disabled) c.inkDisabled else c.inkSecondary),
+            ),
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .onGloballyPositioned {
+                    anchorWidthPx = it.size.width
+                    val pos = it.positionInWindow()
+                    val rootWidth = it.findRootCoordinates().size.width
+                    anchorLeftPx = pos.x.toInt().coerceAtLeast(0)
+                    anchorRightGapPx = (rootWidth - (pos.x + it.size.width).toInt()).coerceAtLeast(0)
+                },
+        ) {
+            Input(
+                value = query ?: chosen?.label.orEmpty(),
+                onValueChange = { next ->
+                    query = next
+                    if (!disabled) open = true
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onFocusChanged { state ->
+                        if (state.hasFocus && !disabled) {
+                            open = true
+                        } else if (!state.hasFocus) {
+                            open = false
+                            query = null
+                        }
+                    }
+                    .pointerInput(disabled) {
+                        if (!disabled) {
+                            awaitEachGesture {
+                                awaitFirstDown(
+                                    pass = PointerEventPass.Initial,
+                                    requireUnconsumed = false,
+                                )
+                                open = true
+                            }
+                        }
+                    },
+                invalid = isError,
+                enabled = !disabled,
+                iconStart = { SearchGlyph(color = if (disabled) c.inkDisabled else c.inkTertiary) },
+                placeholder = {
+                    Text(
+                        text = placeholder,
+                        color = c.inkTertiary,
+                        style = Tokens.Typography.body,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                singleLine = true,
+                contentDescription = label,
+                errorMessage = error,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(
+                    onDone = {
+                        when {
+                            shown.isNotEmpty() -> {
+                                onValueChange(shown.first().value)
+                                query = null
+                                open = false
+                                focusManager.clearFocus()
+                            }
+                            canCreate -> {
+                                onCreate?.invoke(trimmed)
+                                query = null
+                                open = false
+                                focusManager.clearFocus()
+                            }
+                            else -> {
+                                query = null
+                                open = false
+                                focusManager.clearFocus()
+                            }
+                        }
+                    },
+                ),
+            )
+
+            if (open && !disabled && anchorWidthPx > 0) {
+                val width = with(density) { anchorWidthPx.toDp() }
+                val overlayDrop = shadowOf(s.overlay).drop
+                val desiredPadLeft = overlayDrop.maxOfOrNull {
+                    (it.spread + it.blur * 1.25f - it.offsetX).coerceAtLeast(Tokens.Spacing.zero)
+                } ?: Tokens.Spacing.zero
+                val desiredPadRight = overlayDrop.maxOfOrNull {
+                    (it.spread + it.blur * 1.25f + it.offsetX).coerceAtLeast(Tokens.Spacing.zero)
+                } ?: Tokens.Spacing.zero
+                val desiredPadTop = (overlayDrop.maxOfOrNull {
+                    (it.spread + it.blur * 1.25f - it.offsetY).coerceAtLeast(Tokens.Spacing.zero)
+                } ?: Tokens.Spacing.zero) + Tokens.Spacing.xs
+                val desiredPadBottom = overlayDrop.maxOfOrNull {
+                    (it.spread + it.blur * 1.25f + it.offsetY).coerceAtLeast(Tokens.Spacing.zero)
+                } ?: Tokens.Spacing.zero
+
+                val padStart = minOf(desiredPadLeft, with(density) { anchorLeftPx.toDp() })
+                val padEnd = minOf(desiredPadRight, with(density) { anchorRightGapPx.toDp() })
+                val padStartPx = with(density) { padStart.roundToPx() }
+                val padEndPx = with(density) { padEnd.roundToPx() }
+                val padTopPx = with(density) { desiredPadTop.roundToPx() }
+                val padBottomPx = with(density) { desiredPadBottom.roundToPx() }
+                val sideOffsetPx = with(density) { Tokens.Interaction.menuSideOffset.roundToPx() }
+                val collisionPaddingPx = with(density) { Tokens.Interaction.menuCollisionPadding.roundToPx() }
+                val topInsetPx = WindowInsets.statusBars.getTop(density)
+                val bottomInsetPx = maxOf(
+                    WindowInsets.ime.getBottom(density),
+                    WindowInsets.navigationBars.getBottom(density),
+                )
+
+                Popup(
+                    popupPositionProvider = BelowOrAboveAnchor(
+                        anchorWidth = anchorWidthPx,
+                        sideOffsetPx = sideOffsetPx,
+                        collisionPaddingPx = collisionPaddingPx,
+                        padStartPx = padStartPx,
+                        padEndPx = padEndPx,
+                        padTopPx = padTopPx,
+                        padBottomPx = padBottomPx,
+                        topInsetPx = topInsetPx,
+                        bottomInsetPx = bottomInsetPx,
+                    ),
+                    onDismissRequest = {
+                        open = false
+                        query = null
+                    },
+                    properties = PopupProperties(focusable = false),
+                ) {
+                    val reduceMotion = rememberReduceMotion()
+                    val enter = remember { Animatable(if (reduceMotion) 1f else 0f) }
+                    LaunchedEffect(Unit) {
+                        enter.animateTo(
+                            targetValue = 1f,
+                            animationSpec = tween<Float>(
+                                durationMillis = if (reduceMotion) 0 else Tokens.Motion.baseMillis,
+                                easing = CubicBezierEasing(
+                                    Tokens.Motion.standard.x1, Tokens.Motion.standard.y1,
+                                    Tokens.Motion.standard.x2, Tokens.Motion.standard.y2,
+                                ),
+                            ),
+                        )
+                    }
+                    val risePx = with(LocalDensity.current) { Tokens.Spacing.xs.toPx() }
+                    val listShape = RoundedCornerShape(Tokens.Radius.lg)
+                    val itemShape = RoundedCornerShape(Tokens.Radius.md)
+                    Box(
+                        modifier = Modifier
+                            .graphicsLayer {
+                                alpha = enter.value
+                                translationY = (enter.value - 1f) * risePx
+                            }
+                            .padding(
+                                start = padStart,
+                                end = padEnd,
+                                top = desiredPadTop,
+                                bottom = desiredPadBottom,
+                            ),
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .width(width)
+                                .heightIn(max = Tokens.Interaction.menuMaxHeight)
+                                .dropShadow(overlayDrop, listShape)
+                                .clip(listShape)
+                                .background(c.raised)
+                                .insetShadow(shadowOf(s.overlay).inset, listShape)
+                                .padding(Tokens.Spacing.xs)
+                                .verticalScroll(rememberScrollState()),
+                        ) {
+                            shown.forEach { option ->
+                                val selected = option.value == value
+                                val itemInteraction = remember(option.value) { MutableInteractionSource() }
+                                val itemPressed by itemInteraction.collectIsPressedAsState()
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .defaultMinSize(minHeight = Tokens.Interaction.touchTargetAndroid)
+                                        .then(
+                                            if (!option.testTag.isNullOrBlank()) {
+                                                Modifier.testTag(option.testTag)
+                                            } else {
+                                                Modifier
+                                            },
+                                        )
+                                        .clip(itemShape)
+                                        .then(
+                                            if (selected || itemPressed) {
+                                                Modifier.background(
+                                                    if (selected) c.accentSoft else c.controlHover,
+                                                    shape = itemShape,
+                                                )
+                                            } else {
+                                                Modifier
+                                            },
+                                        )
+                                        .clickable(
+                                            interactionSource = itemInteraction,
+                                            indication = null,
+                                            role = Role.RadioButton,
+                                            onClick = {
+                                                onValueChange(option.value)
+                                                query = null
+                                                open = false
+                                                focusManager.clearFocus()
+                                            },
+                                        )
+                                        .semantics {
+                                            this.selected = selected
+                                        }
+                                        .padding(vertical = Tokens.Spacing.sm, horizontal = Tokens.Spacing.md),
+                                    horizontalArrangement = Arrangement.spacedBy(Tokens.Spacing.md),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    option.leading?.let {
+                                        Box(
+                                            modifier = Modifier.size(Tokens.Interaction.iconSm),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            CompositionLocalProvider(LocalContentColor provides c.inkSecondary) {
+                                                it()
+                                            }
+                                        }
+                                    }
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = highlightComboboxMatch(option.label, typed, c.accentText),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            style = Tokens.Typography.label.merge(
+                                                TextStyle(color = c.inkPrimary),
+                                            ),
+                                        )
+                                        option.description?.let { desc ->
+                                            Text(
+                                                text = highlightComboboxMatch(desc, typed, c.accentText),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                style = Tokens.Typography.caption.merge(
+                                                    TextStyle(color = c.inkTertiary),
+                                                ),
+                                            )
+                                        }
+                                    }
+                                    option.meta?.let { meta ->
+                                        Text(
+                                            text = meta,
+                                            style = Tokens.Typography.numberCaption.merge(
+                                                TextStyle(color = c.inkTertiary),
+                                            ),
+                                        )
+                                    }
+                                    if (selected) {
+                                        CheckIcon(color = c.accentText)
+                                    }
+                                }
+                            }
+                            if (canCreate) {
+                                val createText = createLabel?.invoke(trimmed)
+                                    ?: stringResource(R.string.combobox_create_format, trimmed)
+                                val createInteraction = remember(trimmed) { MutableInteractionSource() }
+                                val createPressed by createInteraction.collectIsPressedAsState()
+                                Spacer(modifier = Modifier.height(Tokens.Spacing.xs))
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(Tokens.Interaction.strokeHairline)
+                                        .background(c.lineSubtle),
+                                )
+                                Spacer(modifier = Modifier.height(Tokens.Spacing.xs))
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .defaultMinSize(minHeight = Tokens.Interaction.touchTargetAndroid)
+                                        .clip(itemShape)
+                                        .then(
+                                            if (createPressed) {
+                                                Modifier.background(c.controlHover, shape = itemShape)
+                                            } else {
+                                                Modifier
+                                            },
+                                        )
+                                        .clickable(
+                                            interactionSource = createInteraction,
+                                            indication = null,
+                                            role = Role.Button,
+                                            onClick = {
+                                                onCreate?.invoke(trimmed)
+                                                query = null
+                                                open = false
+                                                focusManager.clearFocus()
+                                            },
+                                        )
+                                        .padding(vertical = Tokens.Spacing.sm, horizontal = Tokens.Spacing.md),
+                                    horizontalArrangement = Arrangement.spacedBy(Tokens.Spacing.md),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    PlusGlyph(color = c.accentText)
+                                    Text(
+                                        text = createText,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        style = Tokens.Typography.label.merge(
+                                            TextStyle(color = c.accentText),
+                                        ),
+                                    )
+                                }
+                            }
+                            if (rowCount == 0) {
+                                Text(
+                                    text = emptyMessage,
+                                    modifier = Modifier.padding(Tokens.Spacing.sm),
+                                    style = Tokens.Typography.label.merge(
+                                        TextStyle(color = c.inkTertiary),
+                                    ),
+                                )
                             }
                         }
                     }
@@ -1801,6 +2413,8 @@ private class BelowOrAboveAnchor(
     private val padEndPx: Int,
     private val padTopPx: Int,
     private val padBottomPx: Int,
+    private val topInsetPx: Int = 0,
+    private val bottomInsetPx: Int = 0,
 ) : PopupPositionProvider {
     override fun calculatePosition(
         anchorBounds: IntRect,
@@ -1818,12 +2432,18 @@ private class BelowOrAboveAnchor(
         val visualLeft = rawVisualLeft.coerceIn(collisionPaddingPx, maxVisualLeft)
         val x = (visualLeft - padStartPx).coerceAtLeast(0)
 
-        val visualTopBelow = anchorBounds.bottom + sideOffsetPx
-        val visualTop = if (visualTopBelow + visualHeight <= windowSize.height - collisionPaddingPx) {
-            visualTopBelow
-        } else {
-            (anchorBounds.top - sideOffsetPx - visualHeight).coerceAtLeast(collisionPaddingPx)
+        val effectiveTop = topInsetPx + collisionPaddingPx
+        val effectiveBottom = (windowSize.height - bottomInsetPx - collisionPaddingPx).coerceAtLeast(effectiveTop)
+        val spaceBelow = (effectiveBottom - (anchorBounds.bottom + sideOffsetPx)).coerceAtLeast(0)
+        val spaceAbove = (anchorBounds.top - sideOffsetPx - effectiveTop).coerceAtLeast(0)
+        val rawVisualTop = when {
+            visualHeight <= spaceBelow -> anchorBounds.bottom + sideOffsetPx
+            visualHeight <= spaceAbove -> anchorBounds.top - sideOffsetPx - visualHeight
+            spaceAbove > spaceBelow -> anchorBounds.top - sideOffsetPx - visualHeight
+            else -> anchorBounds.bottom + sideOffsetPx
         }
+        val maxVisualTop = (effectiveBottom - visualHeight).coerceAtLeast(effectiveTop)
+        val visualTop = rawVisualTop.coerceIn(effectiveTop, maxVisualTop)
         val y = (visualTop - padTopPx).coerceAtLeast(0)
         return IntOffset(x, y)
     }
@@ -1831,6 +2451,20 @@ private class BelowOrAboveAnchor(
 
 // ------------------------------------------------------------ Dialog primitives
 // Port: components/atoms/Dialog (Dialog.module.css)
+
+internal fun configureModalDialogWindow(window: Window?) {
+    if (window == null) return
+    window.setDimAmount(0f)
+    WindowCompat.setDecorFitsSystemWindows(window, false)
+    window.setLayout(
+        WindowManager.LayoutParams.MATCH_PARENT,
+        WindowManager.LayoutParams.MATCH_PARENT,
+    )
+    window.clearFlags(WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS)
+    @Suppress("DEPRECATION")
+    window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+    window.decorView.requestApplyInsets()
+}
 
 @Composable
 fun Dialog(
@@ -1845,13 +2479,15 @@ fun Dialog(
         onDismissRequest = onDismissRequest,
         properties = DialogProperties(
             usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
             dismissOnBackPress = true,
             dismissOnClickOutside = true,
         ),
     ) {
         val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
-        LaunchedEffect(dialogWindow) {
-            dialogWindow?.setDimAmount(0f)
+        DisposableEffect(dialogWindow) {
+            configureModalDialogWindow(dialogWindow)
+            onDispose {}
         }
         DialogModalOverlay(
             onDismissRequest = onDismissRequest,
@@ -1876,6 +2512,7 @@ private fun DialogModalOverlay(
 ) {
     val c = currentColors()
     val s = currentShadows()
+    val focusManager = LocalFocusManager.current
     val shape = RoundedCornerShape(Tokens.Radius.xl)
     val reduceMotion = rememberReduceMotion()
     // Arrive: scrim fade-in and 8dp rise, no scale (CSS Dialog.module.css .scrim/.dialog).
@@ -1895,11 +2532,8 @@ private fun DialogModalOverlay(
     val risePx = with(LocalDensity.current) { Tokens.Motion.rise.toPx() }
     val dialogShadow = shadowOf(s.dialog)
 
-    Box(
-        modifier = modifier.fillMaxSize(),
-        contentAlignment = Alignment.Center,
-    ) {
-        // Scrim
+    Box(modifier = modifier.fillMaxSize()) {
+        // Scrim full-bleed
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -1910,33 +2544,47 @@ private fun DialogModalOverlay(
                     onClick = onDismissRequest,
                 ),
         )
-        // Dialog container
+        // Inset-aware positioning container
         Box(
             modifier = Modifier
-                .padding(Tokens.Spacing.lg)
-                .fillMaxWidth()
-                .widthIn(max = Tokens.Interaction.dialogWidth)
-                .graphicsLayer {
-                    alpha = arrive.value
-                    translationY = (1f - arrive.value) * risePx
-                }
-                .dropShadow(dialogShadow.drop, shape)
-                .clip(shape)
-                .background(c.raised, shape)
-                .insetShadow(dialogShadow.inset, shape)
-                .pointerInput(Unit) { detectTapGestures {} },
-            contentAlignment = Alignment.TopCenter,
+                .fillMaxSize()
+                .statusBarsPadding()
+                .windowInsetsPadding(WindowInsets.navigationBars.exclude(WindowInsets.ime))
+                .imePadding()
+                .padding(Tokens.Spacing.lg),
+            contentAlignment = Alignment.Center,
         ) {
-            CompositionLocalProvider(LocalFieldSurfaceRaised provides true) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState()),
-                ) {
-                    title?.invoke()
-                    description?.invoke()
-                    children?.invoke()
-                    footer?.invoke()
+            // Dialog container
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = Tokens.Interaction.dialogWidth)
+                    .graphicsLayer {
+                        alpha = arrive.value
+                        translationY = (1f - arrive.value) * risePx
+                    }
+                    .dropShadow(dialogShadow.drop, shape)
+                    .clip(shape)
+                    .background(c.raised, shape)
+                    .insetShadow(dialogShadow.inset, shape)
+                    .pointerInput(Unit) { detectTapGestures { focusManager.clearFocus() } },
+                contentAlignment = Alignment.TopCenter,
+            ) {
+                CompositionLocalProvider(LocalFieldSurfaceRaised provides true) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        title?.invoke()
+                        description?.invoke()
+                        children?.let { content ->
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f, fill = false),
+                            ) {
+                                content()
+                            }
+                        }
+                        footer?.invoke()
+                    }
                 }
             }
         }
@@ -1962,6 +2610,15 @@ fun DialogContent(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .then(
+                    if (children == null) {
+                        Modifier
+                            .weight(1f, fill = false)
+                            .verticalScroll(rememberScrollState())
+                    } else {
+                        Modifier
+                    },
+                )
                 .padding(
                     start = Tokens.Spacing.card,
                     top = Tokens.Spacing.card,
@@ -1990,6 +2647,8 @@ fun DialogContent(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState())
                     .padding(
                         start = Tokens.Spacing.card,
                         top = Tokens.Spacing.sm,
@@ -2131,6 +2790,69 @@ private fun CheckIcon(color: Color) {
             color = color,
             style = Stroke(width = 2f * sx, cap = StrokeCap.Round, join = StrokeJoin.Round),
         )
+    }
+}
+
+@Composable
+private fun SearchGlyph(color: Color) {
+    Canvas(modifier = Modifier.size(Tokens.Interaction.iconSm)) {
+        val sx = size.width / 24f
+        val sy = size.height / 24f
+        val stroke = Stroke(width = 1.75f * sx, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        drawCircle(
+            color = color,
+            radius = 6.5f * sx,
+            center = Offset(10.5f * sx, 10.5f * sy),
+            style = stroke,
+        )
+        drawLine(
+            color = color,
+            start = Offset(15.2f * sx, 15.2f * sy),
+            end = Offset(20f * sx, 20f * sy),
+            strokeWidth = 1.75f * sx,
+            cap = StrokeCap.Round,
+        )
+    }
+}
+
+@Composable
+private fun PlusGlyph(color: Color) {
+    Canvas(modifier = Modifier.size(Tokens.Interaction.iconSm)) {
+        val sx = size.width / 24f
+        val sy = size.height / 24f
+        drawLine(
+            color = color,
+            start = Offset(6f * sx, 12f * sy),
+            end = Offset(18f * sx, 12f * sy),
+            strokeWidth = 2f * sx,
+            cap = StrokeCap.Round,
+        )
+        drawLine(
+            color = color,
+            start = Offset(12f * sx, 6f * sy),
+            end = Offset(12f * sx, 18f * sy),
+            strokeWidth = 2f * sx,
+            cap = StrokeCap.Round,
+        )
+    }
+}
+
+private fun highlightComboboxMatch(text: String, query: String, accentColor: Color): AnnotatedString {
+    if (query.isBlank()) return AnnotatedString(text)
+    val at = text.indexOf(query, ignoreCase = true)
+    if (at < 0) return AnnotatedString(text)
+    return buildAnnotatedString {
+        append(text.substring(0, at))
+        pushStyle(
+            SpanStyle(
+                color = accentColor,
+                fontWeight = FontWeight.Bold,
+                textDecoration = TextDecoration.Underline,
+            ),
+        )
+        append(text.substring(at, at + query.length))
+        pop()
+        append(text.substring(at + query.length))
     }
 }
 
@@ -2349,6 +3071,28 @@ private fun InputFilledLight() {
 private fun InputFilledDark() {
     RuviiaTheme(darkTheme = true) {
         ButtonPreviewColumn { Input(value = "Kedai Lentera", onValueChange = {}) }
+    }
+}
+
+@Preview(name = "State (TextFieldState)", showBackground = true)
+@Composable
+private fun InputStateLight() {
+    RuviiaTheme(darkTheme = false) {
+        ButtonPreviewColumn {
+            Input(state = rememberTextFieldState(), placeholder = { Text("Client name") })
+            Input(state = rememberTextFieldState("Kedai Lentera"))
+        }
+    }
+}
+
+@Preview(name = "State (TextFieldState) gelap", showBackground = true, uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun InputStateDark() {
+    RuviiaTheme(darkTheme = true) {
+        ButtonPreviewColumn {
+            Input(state = rememberTextFieldState(), placeholder = { Text("Client name") })
+            Input(state = rememberTextFieldState("Kedai Lentera"))
+        }
     }
 }
 
@@ -3601,6 +4345,146 @@ private fun ConfirmDialogSentNotOpenedDark() {
                 description = "Bima has not opened it yet. The link you sent stops working, and it leaves your list. This cannot be undone.",
                 confirmLabel = "Delete invoice",
                 confirmIcon = { TrashPreviewIcon() },
+            )
+        }
+    }
+}
+
+// ------------------------------------------------------------ Preview (Combobox)
+
+private fun previewComboboxOptions(): List<ComboboxOption> = listOf(
+    ComboboxOption("dewi", "Dewi Lestari", "Kedai Lentera", "4 projects"),
+    ComboboxOption("marcus", "Marcus Lee", "Tidepool Tea", "1 project"),
+    ComboboxOption("sari", "Sari Wulandari", "Arunika Supply", "2 projects"),
+)
+
+@Preview(name = "Combobox Default", showBackground = true, widthDp = 360)
+@Composable
+private fun ComboboxDefaultLight() {
+    RuviiaTheme(darkTheme = false) {
+        ButtonPreviewColumn {
+            Combobox(
+                label = "Client",
+                options = previewComboboxOptions(),
+                value = null,
+                onValueChange = {},
+                placeholder = "Search clients",
+            )
+        }
+    }
+}
+
+@Preview(name = "Combobox Default gelap", showBackground = true, widthDp = 360, uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun ComboboxDefaultDark() {
+    RuviiaTheme(darkTheme = true) {
+        ButtonPreviewColumn {
+            Combobox(
+                label = "Client",
+                options = previewComboboxOptions(),
+                value = null,
+                onValueChange = {},
+                placeholder = "Search clients",
+            )
+        }
+    }
+}
+
+@Preview(name = "Combobox WithValue", showBackground = true, widthDp = 360)
+@Composable
+private fun ComboboxWithValueLight() {
+    RuviiaTheme(darkTheme = false) {
+        ButtonPreviewColumn {
+            Combobox(
+                label = "Client",
+                options = previewComboboxOptions(),
+                value = "sari",
+                onValueChange = {},
+                placeholder = "Search clients",
+            )
+        }
+    }
+}
+
+@Preview(name = "Combobox WithValue gelap", showBackground = true, widthDp = 360, uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun ComboboxWithValueDark() {
+    RuviiaTheme(darkTheme = true) {
+        ButtonPreviewColumn {
+            Combobox(
+                label = "Client",
+                options = previewComboboxOptions(),
+                value = "sari",
+                onValueChange = {},
+                placeholder = "Search clients",
+            )
+        }
+    }
+}
+
+@Preview(name = "Combobox WithCreate", showBackground = true, widthDp = 360)
+@Composable
+private fun ComboboxWithCreateLight() {
+    RuviiaTheme(darkTheme = false) {
+        ButtonPreviewColumn {
+            Combobox(
+                label = "Client",
+                options = previewComboboxOptions(),
+                value = null,
+                onValueChange = {},
+                onCreate = {},
+                placeholder = "Search clients",
+            )
+        }
+    }
+}
+
+@Preview(name = "Combobox WithCreate gelap", showBackground = true, widthDp = 360, uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun ComboboxWithCreateDark() {
+    RuviiaTheme(darkTheme = true) {
+        ButtonPreviewColumn {
+            Combobox(
+                label = "Client",
+                options = previewComboboxOptions(),
+                value = null,
+                onValueChange = {},
+                onCreate = {},
+                placeholder = "Search clients",
+            )
+        }
+    }
+}
+
+@Preview(name = "Combobox Invalid", showBackground = true, widthDp = 360)
+@Composable
+private fun ComboboxInvalidLight() {
+    RuviiaTheme(darkTheme = false) {
+        ButtonPreviewColumn {
+            Combobox(
+                label = "Client",
+                options = previewComboboxOptions(),
+                value = null,
+                onValueChange = {},
+                placeholder = "Search clients",
+                error = "Choose a client for this quote.",
+            )
+        }
+    }
+}
+
+@Preview(name = "Combobox Invalid gelap", showBackground = true, widthDp = 360, uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun ComboboxInvalidDark() {
+    RuviiaTheme(darkTheme = true) {
+        ButtonPreviewColumn {
+            Combobox(
+                label = "Client",
+                options = previewComboboxOptions(),
+                value = null,
+                onValueChange = {},
+                placeholder = "Search clients",
+                error = "Choose a client for this quote.",
             )
         }
     }
