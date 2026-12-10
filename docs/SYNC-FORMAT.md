@@ -65,7 +65,7 @@ baris; `seq` positif dan naik per perangkat.
 | `tx.deleted` | `txId` |
 | `transfer.created` | `transferId`, `from`, `to`, `amount`, `occurredAt`, `note?` |
 | `cash.recounted` | `account`, `countedAmount`, `recordedAmount`, `diffTxId` (transaksi "tunai tak tercatat" yang dibuat), `occurredAt?` |
-| `setting.changed` | `key`, `value` (mis. `allowance.daily`, `fuel.pricePerLiter` dengan `effectiveFrom`, `account.default`) |
+| `setting.changed` | `key`, `value` (mis. `allowance.daily`, `allowance.startDate` (`YYYY-MM-DD`), `fuel.pricePerLiter` dengan `effectiveFrom`, `account.default`) |
 | `category.upserted` | `categoryId`, `name`, `keywords[]`, `daily` (masuk jatah harian?) |
 | `account.upserted` | `accountId`, `name`, `kind` (`cash`/`bank`/`ewallet`/`other`), `aliases[]` |
 | `account.deleted` | `accountId` |
