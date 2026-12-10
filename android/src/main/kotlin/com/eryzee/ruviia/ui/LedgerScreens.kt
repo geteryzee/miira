@@ -1289,6 +1289,99 @@ private fun accountName(accounts: List<AccountDefinition>, accountId: String): S
     return accountName(account)
 }
 
+// #32: pemilih dompet yang dibuka dari aksi "Ganti dompet" di toast simpan. Mengetuk dompet hanya
+// memilih; perubahan baru disimpan (tx.updated) lewat tombol konfirmasi agar salah ketuk tidak
+// langsung mengubah transaksi. Saldo kurang ditandai saat dipilih dan tombol nonaktif (ADR-021).
+@Composable
+internal fun ChangeAccountSheet(
+    state: MergedState,
+    transactionId: String?,
+    onDismiss: () -> Unit,
+    onChange: (String) -> Unit,
+) {
+    val transaction = transactionId?.let { state.transactions[it] }
+    // Transaksi diurungkan saat sheet terbuka: tidak ada lagi yang bisa diganti.
+    LaunchedEffect(transactionId, transaction == null) {
+        if (transactionId != null && transaction == null) onDismiss()
+    }
+    val c = currentColors()
+    val resources = LocalContext.current.resources
+    val accounts = state.accountsForUi()
+    var pendingAccountId by remember(transactionId) { mutableStateOf(transaction?.account) }
+    Sheet(
+        open = transaction != null,
+        onOpenChange = { open -> if (!open) onDismiss() },
+        title = stringResource(R.string.change_account_title),
+    ) {
+        val current = transaction ?: return@Sheet
+        val pending = pendingAccountId ?: current.account
+        val error = if (pending == current.account) {
+            null
+        } else {
+            val check = validateTransactionUpdate(
+                existing = current,
+                newAccount = pending,
+                newAmount = current.amount,
+                transactions = state.transactions.values,
+                transfers = state.transfers.values,
+            )
+            (check as? BalanceCheckResult.Insufficient)?.let {
+                resources.getString(
+                    R.string.insufficient_balance_error,
+                    accountDisplayName(resources, accounts, pending),
+                    formatCurrencyText(resources, it.availableBalance),
+                )
+            }
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(
+                    start = Tokens.Spacing.md,
+                    end = Tokens.Spacing.md,
+                    bottom = Tokens.Spacing.lg,
+                ),
+            verticalArrangement = Arrangement.spacedBy(Tokens.Spacing.sm),
+        ) {
+            GroupedList {
+                accounts.forEach { account ->
+                    val selected = account.id == pending
+                    GroupedListItem {
+                        ListRow(
+                            title = accountName(account),
+                            meta = formatCurrency(
+                                calculateAccountBalance(account.id, state.transactions.values, state.transfers.values),
+                            ),
+                            selected = selected,
+                            modifier = Modifier.testTag("change-account-option-${account.id}"),
+                            trailing = if (selected) {
+                                { CheckIcon(color = c.accentText) }
+                            } else {
+                                null
+                            },
+                            onClick = { pendingAccountId = account.id },
+                        )
+                    }
+                }
+            }
+            error?.let {
+                Text(
+                    text = it,
+                    style = Tokens.Typography.caption.merge(TextStyle(color = c.danger)),
+                )
+            }
+            Button(
+                onClick = { onChange(pending) },
+                variant = ButtonVariant.Primary,
+                fullWidth = true,
+                enabled = pending != current.account && error == null,
+            ) {
+                Text(stringResource(R.string.change_account_confirm, accountName(accounts, pending)))
+            }
+        }
+    }
+}
+
 @Composable
 private fun accountKindName(kind: AccountKind): String = stringResource(
     when (kind) {
@@ -1888,7 +1981,7 @@ private fun formatCurrencyText(resources: android.content.res.Resources, amount:
     return resources.getString(R.string.currency_format, formatted)
 }
 
-private fun accountDisplayName(
+internal fun accountDisplayName(
     resources: android.content.res.Resources,
     accounts: List<AccountDefinition>,
     accountId: String,

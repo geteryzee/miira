@@ -7,6 +7,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -319,6 +320,73 @@ class OfflineFlowsTest {
             assertEquals(3, repository.snapshot().events.size)
         } finally {
             repository.close()
+        }
+    }
+
+    @Test
+    fun saveToastNamesTheAccountAndChangesItAfterTheBalanceCheck() {
+        // #32: toast simpan menyebut dompet; "Ganti dompet" mengubahnya lewat tx.updated (ADR-021).
+        scenario.close()
+        val repository = OfflineLedgerRepository(InstrumentationRegistry.getInstrumentation().targetContext)
+        try {
+            repository.upsertAccount(AccountDefinition("bca", "BCA", AccountKind.BANK, listOf("bca")))
+            repository.upsertAccount(AccountDefinition("gopay", "GoPay", AccountKind.EWALLET, listOf("gopay")))
+            repository.addIncome(50_000L, "tunai", "Saldo awal")
+            repository.addIncome(10_000L, "bca", "Saldo awal BCA")
+            repository.addIncome(30_000L, "gopay", "Saldo awal GoPay")
+        } finally {
+            repository.close()
+        }
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+
+        waitForEnabledNode("Catat pengeluaran")
+        composeRule.onNodeWithContentDescription("Catat pengeluaran").performTextInput("bakso 15rb")
+        composeRule.waitForIdle()
+        waitForEnabledNode("Simpan")
+        // Jam uji dihentikan agar timer toast (6 detik) tidak langsung habis saat menunggu idle.
+        composeRule.mainClock.autoAdvance = false
+        try {
+            composeRule.onNodeWithText("Simpan").performClick()
+            waitForToast("Dari Tunai")
+            composeRule.onNodeWithText("Ganti dompet").performClick()
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
+
+        // Mengetuk dompet hanya memilih; tanpa konfirmasi transaksi belum berubah.
+        composeRule.onNodeWithText("Ganti ke Tunai").assertIsNotEnabled()
+        composeRule.onNodeWithTag("change-account-option-bca").performClick()
+        composeRule.waitUntil(timeoutMillis = 2_000L) {
+            composeRule.onAllNodesWithText("Saldo BCA tidak mencukupi (tersisa Rp 10.000).")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("Ganti ke BCA").assertIsNotEnabled()
+
+        composeRule.onNodeWithTag("change-account-option-gopay").performClick()
+        composeRule.onNodeWithText("Ganti ke GoPay").assertIsEnabled()
+        assertTrue(
+            composeRule.onAllNodesWithText("Saldo BCA tidak mencukupi", substring = true)
+                .fetchSemanticsNodes().isEmpty(),
+        )
+        composeRule.mainClock.autoAdvance = false
+        try {
+            composeRule.onNodeWithText("Ganti ke GoPay").performClick()
+            waitForToast("Sumber dana diganti ke GoPay")
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
+        assertTrue(composeRule.onAllNodesWithTag("change-account-option-gopay").fetchSemanticsNodes().isEmpty())
+
+        scenario.close()
+        val reopened = OfflineLedgerRepository(InstrumentationRegistry.getInstrumentation().targetContext)
+        try {
+            val snapshot = reopened.snapshot()
+            val saved = snapshot.state.transactions.values.single { it.kind == TransactionKind.EXPENSE }
+            assertEquals("gopay", saved.account)
+            assertEquals(15_000L, saved.amount)
+            assertEquals(1, snapshot.events.count { it.type == "tx.updated" })
+        } finally {
+            reopened.close()
         }
     }
 
@@ -747,6 +815,13 @@ class OfflineFlowsTest {
     private fun scrollWalletToBottom() {
         composeRule.onNodeWithTag("wallet_screen_list")
             .performScrollToNode(hasText("Catat selisih tunai"))
+    }
+
+    private fun waitForToast(text: String) {
+        composeRule.waitUntil(timeoutMillis = 3_000L) {
+            composeRule.mainClock.advanceTimeByFrame()
+            composeRule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+        }
     }
 
     private fun waitForEnabledNode(text: String) {

@@ -2828,7 +2828,7 @@ private fun Chevron(expanded: Boolean, color: Color) {
 }
 
 @Composable
-private fun CheckIcon(color: Color) {
+internal fun CheckIcon(color: Color) {
     Canvas(modifier = Modifier.size(Tokens.Interaction.iconSm)) {
         val sx = size.width / 24f
         val sy = size.height / 24f

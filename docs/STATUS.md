@@ -47,6 +47,8 @@
 
 ## Log perubahan status
 
+- 2026-12-10: `#32` (butir 1–2): toast simpan di Beranda menyebut sumber dana ("Dari <dompet>") dengan aksi "Ganti dompet" yang membuka sheet pemilih dompet; perubahan disimpan sebagai `tx.updated` setelah tombol konfirmasi dan ditolak bila saldo kurang (`ADR-021`). Urungkan tetap lewat tombol di Beranda; jumlah ketukan jalur input normal tidak bertambah.
+
 - 2026-12-10: `#28` jatah harian: perhitungan carry dipindah ke `core` (`dailyAllowance`), rantai carry diperbaiki menjadi `carry = sisa hari sebelumnya` (PRD F2; sebelumnya `sisa − jatah`), titik mulai `allowance.startDate` diisi sekali saat jatah pertama kali disimpan (`ADR-022`), tanggal aktif diperbarui saat aplikasi dibuka kembali dan lewat tengah malam, serta keterangan carry di Beranda. `#25` dan `#27` selesai di `fix/v0.1.1-lanjutan`.
 
 - 2026-12-09: `ADR-022` (onboarding saldo awal dan penyesuaian saat saldo kurang) disetujui pengelola dan berstatus Terkunci; PRD F2, F3, dan §10 diperbarui. Cakupan rilis `v0.1.1` ditetapkan: seluruh issue milestone `v0.1.1` (`#9`–`#13`, `#18`–`#20`, `#25`–`#28`, `#32`) plus implementasi `ADR-022`.

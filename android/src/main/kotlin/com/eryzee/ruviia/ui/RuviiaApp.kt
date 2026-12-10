@@ -41,6 +41,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import com.eryzee.ruviia.R
+import com.eryzee.ruviia.core.TransactionChange
 import com.eryzee.ruviia.data.LedgerSnapshot
 import com.eryzee.ruviia.data.OfflineLedgerRepository
 import com.eryzee.ruviia.theme.Tokens
@@ -79,6 +80,7 @@ internal fun RuviiaApp(
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var undoTransactionId by remember { mutableStateOf<String?>(null) }
+    var changeAccountTransactionId by remember { mutableStateOf<String?>(null) }
     var toastSeq by remember { mutableLongStateOf(0L) }
     var toast by remember { mutableStateOf<ToastMessage?>(null) }
 
@@ -249,11 +251,16 @@ internal fun RuviiaApp(
                             ) { id ->
                                 undoTransactionId = id
                                 onSaved()
+                                // #32: toast menyebut dompet yang dipakai; Urungkan tetap ada di Beranda.
                                 showToast(
                                     title = resources.getString(R.string.toast_saved),
+                                    description = resources.getString(
+                                        R.string.toast_saved_from,
+                                        accountDisplayName(resources, current.state.accountsForUi(), entry.account),
+                                    ),
                                     tone = ToastTone.Success,
-                                    actionLabel = id?.let { resources.getString(R.string.toast_undo) },
-                                    onAction = id?.let { savedId -> { undoTransaction(savedId) } },
+                                    actionLabel = id?.let { resources.getString(R.string.toast_change_account) },
+                                    onAction = id?.let { savedId -> { changeAccountTransactionId = savedId } },
                                 )
                             }
                         },
@@ -395,6 +402,31 @@ internal fun RuviiaApp(
                 moreOpen = true
             },
             modifier = Modifier.onSizeChanged { bottomNavHeightPx = it.height },
+        )
+    }
+
+    snapshot?.let { loaded ->
+        ChangeAccountSheet(
+            state = loaded.state,
+            transactionId = changeAccountTransactionId,
+            onDismiss = { changeAccountTransactionId = null },
+            onChange = { accountId ->
+                changeAccountTransactionId?.let { transactionId ->
+                    submit({ repository ->
+                        repository.updateTransaction(transactionId, listOf(TransactionChange.Account(accountId)))
+                        null
+                    }) {
+                        changeAccountTransactionId = null
+                        showToast(
+                            title = resources.getString(
+                                R.string.toast_account_changed,
+                                accountDisplayName(resources, loaded.state.accountsForUi(), accountId),
+                            ),
+                            tone = ToastTone.Success,
+                        )
+                    }
+                }
+            },
         )
     }
 
