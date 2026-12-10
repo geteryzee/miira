@@ -34,10 +34,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
+import com.eryzee.ruviia.BuildConfig
 import com.eryzee.ruviia.R
 import com.eryzee.ruviia.core.AccountDefinition
 import com.eryzee.ruviia.core.AccountKind
@@ -1366,6 +1368,7 @@ internal fun SettingsScreen(
     onTextSetting: (String, String) -> Unit,
     onFuelPrice: (String, Long) -> Unit,
     onCategory: (CategoryDefinition) -> Unit,
+    appVersionName: String = BuildConfig.VERSION_NAME,
 ) {
     val c = currentColors()
     var allowance by remember(state.settings["allowance.daily"]) {
@@ -1608,6 +1611,15 @@ internal fun SettingsScreen(
                     }
                 }
             }
+        }
+        item {
+            // #26: versi APK yang terpasang, agar pengguna dan penguji tahu build yang dipakai.
+            Text(
+                text = stringResource(R.string.version_label, appVersionName),
+                modifier = Modifier.fillMaxWidth(),
+                style = Tokens.Typography.caption.merge(TextStyle(color = c.inkTertiary)),
+                textAlign = TextAlign.Center,
+            )
         }
     }
 

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">ruviia</string>
-    <string name="version_label">Versi core: %1$s</string>
+    <string name="version_label">Versi aplikasi %1$s</string>
     <string name="currency_format">Rp %1$s</string>
     <string name="decimal_format">%1$d,%2$s</string>
     <string name="nav_home">Beranda</string>
