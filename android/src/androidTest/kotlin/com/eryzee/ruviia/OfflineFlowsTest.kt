@@ -860,9 +860,12 @@ class OfflineFlowsTest {
         composeRule.onNodeWithText("Simpan").performClick()
 
         composeRule.waitUntil(timeoutMillis = 2_000L) {
-            composeRule.onAllNodesWithText("BCA").fetchSemanticsNodes().isNotEmpty()
+            composeRule.onAllNodesWithText("BCA").fetchSemanticsNodes().isNotEmpty() &&
+                composeRule.onAllNodesWithText("Tambah akun awal").fetchSemanticsNodes().isEmpty()
         }
-        composeRule.onNodeWithText("Tambah akun").performClick()
+        composeRule.onNodeWithTag("onboarding_screen_list")
+            .performScrollToNode(hasText("Tambah akun"))
+        composeRule.onNodeWithText("Tambah akun").performScrollTo().performClick()
         composeRule.waitUntil(timeoutMillis = 2_000L) {
             composeRule.onAllNodesWithText("Tambah akun awal").fetchSemanticsNodes().isNotEmpty()
         }

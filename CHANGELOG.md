@@ -8,6 +8,40 @@ Format mengacu pada [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/) 
 
 - Tidak ada.
 
+## [0.1.1] — Perbaikan harian, validasi saldo, dan onboarding
+
+Rilis patch hasil pemakaian harian pasca-`v0.1.0`: perbaikan parser input cepat, jatah harian dan carry, navigasi/keyboard Android, validasi saldo dompet tidak boleh negatif (`ADR-021`), serta layar onboarding saldo awal dan jaring pengaman saldo kurang (`ADR-022`).
+
+### Ringkasan per modul
+
+- **core:**
+  - Parser input cepat mengenali satuan kuantitas non-rupiah (mis. `500gr`, `3 ikat`), spasi/prefiks `Rp.`, serta desimal dan pecahan nominal (`#9`).
+  - Perhitungan total saldo gabungan lintas akun (`calculateTotalBalance`, `#13`).
+  - Validasi saldo dompet tidak boleh negatif untuk pengeluaran, transfer, dan ubah transaksi (`ADR-021`, `#20`).
+  - Perhitungan jatah harian dan rantai carry dipusatkan di `core/` dengan dukungan titik mulai carry `allowance.startDate` (`#28`, `ADR-022`).
+  - Kategori sistem (`saldo-awal`, `penyesuaian-saldo`, `tunai-tak-tercatat`) dan perhitungan penyesuaian kekurangan saldo (`ADR-022`).
+- **android:**
+  - Layar **Onboarding** satu layar saat data lokal kosong: saldo tunai awal, akun lain opsional beserta saldo awal, jatah harian opsional (`allowance.startDate` hanya ditulis bila jatah diisi), serta tombol **Mulai** dan **Lewati** (`ADR-022`).
+  - Jaring pengaman saldo kurang di Beranda dan dialog Ubah transaksi Riwayat dengan pesan kekurangan dan aksi **Catat sebagai saldo tak tercatat & simpan** (dua event dalam satu transaksi SQLite); **Urungkan** menghapus keduanya; transfer tetap ditolak tanpa penyesuaian (`ADR-021`, `ADR-022`, `#20`).
+  - Toast simpan di Beranda menyebut sumber dana (`Dari <dompet>`) dengan aksi **Ganti dompet** yang membuka sheet pemilih dompet berkonfirmasi (`#32`).
+  - Penjelasan asal carry di Beranda serta pembaruan otomatis tanggal aktif saat aplikasi dibuka kembali dan lewat tengah malam (`#28`).
+  - Header tanggal berbahasa Indonesia dan jam transaksi di Riwayat (`#10`), dropdown terdaftar untuk Sumber dana dan Kategori di dialog Ubah transaksi (`#18`, `#27`), serta total saldo gabungan di Dompet (`#13`).
+  - Perbaikan tata letak keyboard/IME di layar utama (`#25`) dan modal `Dialog`/`Sheet` (`#11`, `#19`), lepas fokus saat mengetuk di luar form (`#12`), fokus kotak input Beranda tanpa memunculkan keyboard otomatis, pemisahan package debug (`com.eryzee.ruviia.debug`), serta tampilan versi aplikasi di layar Atur (`#26`).
+  - Kategori sistem disembunyikan dari pemilih pengeluaran, ditolak di editor kategori, dan tampil dengan nama terbaca di Riwayat (`ADR-022`).
+- **docs:**
+  - Tambah `CONTRIBUTING.md` dan `README.md` per modul, kunci `ADR-021` dan `ADR-022`, serta perbarui `docs/PRD.md`, `docs/ARCHITECTURE.md`, dan `docs/STATUS.md`.
+
+### Perubahan format data
+
+- Tidak ada perubahan `formatVersion` (tetap `v1`), tidak ada jenis event baru, dan tidak ada perubahan arti atau tipe field pada `docs/SYNC-FORMAT.md`.
+- Penambahan hanya berupa key setting opsional `allowance.startDate` serta ID kategori sistem `saldo-awal` dan `penyesuaian-saldo` (selain `tunai-tak-tercatat` yang sudah ada). Aplikasi versi lama tetap dapat membaca data dari `v0.1.1` tanpa error (`ADR-022`).
+
+### Panduan & verifikasi
+
+- **Verifikasi unduhan:** jalankan `sha256sum -c checksums.txt` di folder berisi `ruviia-v0.1.1.apk` dan `web-ui-v0.1.1.zip`.
+- **Update otomatis Android:** disarankan memakai [Obtainium](https://github.com/ImranR98/Obtainium) untuk memantau GitHub Releases. APK `v0.1.1` dapat dipasang langsung di atas `v0.1.0` tanpa uninstall.
+- **Build sendiri:** lihat [docs/DISTRIBUTION.md](docs/DISTRIBUTION.md) §6–7 (memerlukan OAuth client sendiri bila nanti memakai sync).
+
 ## [0.1.0] — Rilis pribadi pertama (offline)
 
 Rilis awal untuk pemakaian pribadi harian Android secara offline (`M0`–`M3`), disertai artefak web UI statis dasar dan pipeline rilis CI. Sinkronisasi Google Drive belum diaktifkan pada versi ini.
@@ -32,5 +66,6 @@ Rilis awal untuk pemakaian pribadi harian Android secara offline (`M0`–`M3`), 
 - **Update otomatis Android:** disarankan memakai [Obtainium](https://github.com/ImranR98/Obtainium) untuk memantau GitHub Releases.
 - **Build sendiri:** lihat [docs/DISTRIBUTION.md](docs/DISTRIBUTION.md) §6–7 (memerlukan OAuth client sendiri bila nanti memakai sync).
 
-[Unreleased]: https://github.com/geteryzee/ruviia/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/geteryzee/ruviia/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/geteryzee/ruviia/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/geteryzee/ruviia/releases/tag/v0.1.0

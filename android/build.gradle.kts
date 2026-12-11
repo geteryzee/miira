@@ -11,7 +11,7 @@ val releaseVersionName: String = providers
     .orNull
     ?.trim()
     ?.takeIf { it.isNotEmpty() }
-    ?: "0.1.0"
+    ?: "0.1.1"
 
 val releaseVersionCode: Int = providers
     .gradleProperty("ruviiaVersionCode")
