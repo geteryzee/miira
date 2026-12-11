@@ -2,7 +2,7 @@
 
 > Diperbarui oleh Eryzee (atau disusun coordinator lalu ditempel ulang) setiap kali status berubah. File ini disimpan di repo dan di knowledge Project coordinator.
 
-**Terakhir diperbarui:** 2026-12-09
+**Terakhir diperbarui:** 2026-12-10
 
 ## Milestone saat ini
 
@@ -43,9 +43,11 @@
 ## Catatan & masalah terbuka
 
 - [x] **Saldo akun negatif:** Pencatatan pengeluaran, transfer antar dompet, maupun pengeditan transaksi yang menyebabkan saldo dompet sumber berkurang menjadi negatif ditolak sebelum event disimpan (`ADR-021`, `#20`; `saldo == nominal` tetap diizinkan dan `EventMerger` tetap toleran replay/sync historis).
-- [ ] **Pengguna baru buntu di input pertama:** dengan data kosong, pengeluaran pertama ditolak karena saldo Rp 0 tanpa jalan keluar, dan carry dihitung sejak transaksi pertama. Diputuskan di `ADR-022` (onboarding saldo awal, aksi penyesuaian saat saldo kurang, titik mulai carry `allowance.startDate`); titik mulai carry sudah diimplementasikan (`#28`); onboarding saldo awal dan aksi penyesuaian untuk `v0.1.1` belum dikerjakan.
+- [x] **Pengguna baru buntu di input pertama:** diselesaikan sesuai `ADR-022` — layar Onboarding satu layar saat log event lokal kosong (tunai awal, akun lain opsional, jatah harian opsional, Mulai/Lewati), jaring pengaman saldo kurang di Beranda dan Ubah transaksi Riwayat (**Catat sebagai saldo tak tercatat & simpan** dalam satu transaksi DB, Urungkan menghapus pasangan event), transfer tetap ditolak tanpa penyesuaian, titik mulai carry `allowance.startDate`, serta kategori sistem tersembunyi dari pemilih pengeluaran dan tampil dengan nama terbaca.
 
 ## Log perubahan status
+
+- 2026-12-10: `ADR-022` di Android selesai di `fix/v0.1.1-lanjutan`: layar Onboarding satu layar (penanda `Lewati` di `metadata` lokal, `allowance.startDate` hanya ditulis bila jatah diisi), jaring pengaman saldo kurang (**Catat sebagai saldo tak tercatat & simpan**) di Beranda dan `EditTransactionDialog` Riwayat dengan 2 event dalam 1 transaksi SQLite, Urungkan menghapus kedua transaksi, transfer tetap ditolak tanpa jaring pengaman, serta kategori sistem disembunyikan dari pemilih pengeluaran, ditolak di editor kategori, dan tampil terbaca di Riwayat. Verifikasi: `:core:allTests`, `:android:assembleDebug`, 40 tes `:android:connectedDebugAndroidTest` di `SM-A515F`, dan bukti visual terang/gelap/`font_scale 1.5` lulus.
 
 - 2026-12-10: `#32` (butir 1–2): toast simpan di Beranda menyebut sumber dana ("Dari <dompet>") dengan aksi "Ganti dompet" yang membuka sheet pemilih dompet; perubahan disimpan sebagai `tx.updated` setelah tombol konfirmasi dan ditolak bila saldo kurang (`ADR-021`). Urungkan tetap lewat tombol di Beranda; jumlah ketukan jalur input normal tidak bertambah.
 

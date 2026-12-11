@@ -16,7 +16,10 @@ import com.eryzee.ruviia.core.SettingValue
 import com.eryzee.ruviia.core.SyncEvent
 import com.eryzee.ruviia.core.SyncEventFactory
 import com.eryzee.ruviia.core.SyncEventJsonCodec
+import com.eryzee.ruviia.core.SystemCategories
 import com.eryzee.ruviia.core.allowanceStartDate
+import com.eryzee.ruviia.core.balanceAdjustmentFor
+import com.eryzee.ruviia.core.balanceCheckAccount
 import com.eryzee.ruviia.core.TransactionChange
 import com.eryzee.ruviia.core.TransactionKind
 import com.eryzee.ruviia.core.TransactionSource
@@ -33,6 +36,17 @@ import java.util.Locale
 data class LedgerSnapshot(
     val events: List<SyncEvent>,
     val state: MergedState,
+    val onboardingDismissed: Boolean = false,
+)
+
+data class AdjustedTransactionResult(
+    val transactionId: String,
+    val adjustmentTransactionId: String?,
+)
+
+data class OnboardingAccountInput(
+    val account: AccountDefinition,
+    val openingBalance: Long,
 )
 
 class OfflineLedgerRepository(context: Context) : SQLiteOpenHelper(
@@ -74,7 +88,87 @@ class OfflineLedgerRepository(context: Context) : SQLiteOpenHelper(
     @Synchronized
     fun snapshot(): LedgerSnapshot {
         val events = readEvents()
-        return LedgerSnapshot(events, EventMerger.merge(events))
+        return LedgerSnapshot(events, EventMerger.merge(events), isOnboardingDismissed())
+    }
+
+    @Synchronized
+    fun dismissOnboarding() {
+        writableDatabase.execSQL(
+            "INSERT OR REPLACE INTO metadata(key, value) VALUES(?, ?)",
+            arrayOf(ONBOARDING_DISMISSED_KEY, "1"),
+        )
+    }
+
+    /**
+     * Menyimpan hasil layar onboarding dalam satu transaksi database (ADR-022 butir 1):
+     * `account.upserted` untuk akun baru, `balanceIncomeCreated` kategori `saldo-awal` untuk saldo > 0,
+     * serta jatah harian (+ `allowance.startDate`) hanya bila jatah diisi.
+     */
+    @Synchronized
+    fun completeOnboarding(
+        cashBalance: Long,
+        accounts: List<OnboardingAccountInput>,
+        dailyAllowance: Long?,
+        today: String,
+    ) {
+        require(cashBalance >= 0L) { "Saldo awal tunai tidak boleh negatif." }
+        if (dailyAllowance != null) {
+            require(dailyAllowance >= 0L) { "Jatah harian tidak boleh negatif." }
+            java.time.LocalDate.parse(today)
+        }
+        val seenIds = mutableSetOf(CASH_ACCOUNT_ID)
+        accounts.forEach { item ->
+            require(item.openingBalance >= 0L) { "Saldo awal akun tidak boleh negatif." }
+            require(seenIds.add(item.account.id)) { "Akun ${item.account.name} duplikat." }
+        }
+
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            val occurredAt = nowWithOffset()
+            if (cashBalance > 0L) {
+                val context = nextContext()
+                append(
+                    SyncEventFactory.balanceIncomeCreated(
+                        eventId = ulid.next(),
+                        deviceId = context.deviceId,
+                        sequence = context.sequence,
+                        clock = context.clock,
+                        transactionId = ulid.next(),
+                        account = CASH_ACCOUNT_ID,
+                        amount = cashBalance,
+                        category = SystemCategories.OPENING_BALANCE,
+                        occurredAt = occurredAt,
+                    ),
+                )
+            }
+            accounts.forEach { item ->
+                upsertAccount(item.account)
+                if (item.openingBalance > 0L) {
+                    val context = nextContext()
+                    append(
+                        SyncEventFactory.balanceIncomeCreated(
+                            eventId = ulid.next(),
+                            deviceId = context.deviceId,
+                            sequence = context.sequence,
+                            clock = context.clock,
+                            transactionId = ulid.next(),
+                            account = item.account.id,
+                            amount = item.openingBalance,
+                            category = SystemCategories.OPENING_BALANCE,
+                            occurredAt = occurredAt,
+                        ),
+                    )
+                }
+            }
+            if (dailyAllowance != null && dailyAllowance > 0L) {
+                setDailyAllowance(dailyAllowance, today)
+            }
+            dismissOnboarding()
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
     }
 
     @Synchronized
@@ -110,6 +204,82 @@ class OfflineLedgerRepository(context: Context) : SQLiteOpenHelper(
             ),
         )
         return transactionId
+    }
+
+    /**
+     * Menyimpan pengeluaran dengan jaring pengaman saldo kurang (ADR-022 butir 2):
+     * bila saldo akun kurang, pemasukan penyesuaian (`balanceIncomeCreated`) dan pengeluarannya
+     * ditulis berurutan dalam satu transaksi database.
+     */
+    @Synchronized
+    fun addQuickEntryWithAdjustment(
+        amount: Long,
+        account: String,
+        category: String,
+        note: String,
+        tags: List<String>,
+        fuel: FuelDetails?,
+    ): AdjustedTransactionResult {
+        require(amount > 0L) { "Nominal pengeluaran harus lebih dari nol." }
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            val state = EventMerger.merge(readEvents())
+            val check = validateAccountDebit(
+                account = account,
+                amount = amount,
+                transactions = state.transactions.values,
+                transfers = state.transfers.values,
+            )
+            val adjustment = state.balanceAdjustmentFor(account, check)
+            val occurredAt = nowWithOffset()
+            var adjustmentTransactionId: String? = null
+            if (adjustment != null) {
+                val adjId = ulid.next()
+                val adjContext = nextContext()
+                append(
+                    SyncEventFactory.balanceIncomeCreated(
+                        eventId = ulid.next(),
+                        deviceId = adjContext.deviceId,
+                        sequence = adjContext.sequence,
+                        clock = adjContext.clock,
+                        transactionId = adjId,
+                        account = adjustment.account,
+                        amount = adjustment.amount,
+                        category = adjustment.category,
+                        occurredAt = occurredAt,
+                    ),
+                )
+                adjustmentTransactionId = adjId
+            }
+            val transactionId = ulid.next()
+            val txContext = nextContext()
+            append(
+                SyncEventFactory.transactionCreated(
+                    eventId = ulid.next(),
+                    deviceId = txContext.deviceId,
+                    sequence = txContext.sequence,
+                    clock = txContext.clock,
+                    transactionId = transactionId,
+                    amount = amount,
+                    kind = TransactionKind.EXPENSE,
+                    account = account,
+                    category = category,
+                    note = note,
+                    tags = tags,
+                    occurredAt = occurredAt,
+                    source = TransactionSource.QUICK,
+                    fuel = fuel,
+                ),
+            )
+            db.setTransactionSuccessful()
+            return AdjustedTransactionResult(
+                transactionId = transactionId,
+                adjustmentTransactionId = adjustmentTransactionId,
+            )
+        } finally {
+            db.endTransaction()
+        }
     }
 
     @Synchronized
@@ -153,6 +323,20 @@ class OfflineLedgerRepository(context: Context) : SQLiteOpenHelper(
     }
 
     @Synchronized
+    fun undoTransactions(transactionIds: List<String>) {
+        val ids = transactionIds.distinct()
+        if (ids.isEmpty()) return
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            ids.forEach { undoTransaction(it) }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    @Synchronized
     fun updateTransaction(transactionId: String, changes: List<TransactionChange>) {
         val state = snapshot().state
         val existing = state.transactions[transactionId]
@@ -173,7 +357,7 @@ class OfflineLedgerRepository(context: Context) : SQLiteOpenHelper(
                 transfers = state.transfers.values,
             )
             if (check is BalanceCheckResult.Insufficient) {
-                val affectedAccount = if (existing.kind == TransactionKind.EXPENSE) newAccount else existing.account
+                val affectedAccount = balanceCheckAccount(existing, newAccount)
                 throw IllegalArgumentException(
                     "Saldo ${accountDisplayName(affectedAccount, state)} tidak mencukupi " +
                         "(tersisa ${formatRupiah(check.availableBalance)}).",
@@ -191,6 +375,77 @@ class OfflineLedgerRepository(context: Context) : SQLiteOpenHelper(
                 changes,
             ),
         )
+    }
+
+    /**
+     * Memperbarui transaksi dengan jaring pengaman saldo kurang (ADR-022 butir 2):
+     * bila perubahan membuat saldo akun terdampak negatif, pemasukan penyesuaian dan `tx.updated`
+     * ditulis dalam satu transaksi database.
+     */
+    @Synchronized
+    fun updateTransactionWithAdjustment(
+        transactionId: String,
+        changes: List<TransactionChange>,
+    ): String? {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            val state = EventMerger.merge(readEvents())
+            val existing = state.transactions[transactionId]
+            var adjustmentTransactionId: String? = null
+            if (existing != null) {
+                val newAccount = changes.filterIsInstance<TransactionChange.Account>()
+                    .lastOrNull()
+                    ?.value
+                    ?: existing.account
+                val newAmount = changes.filterIsInstance<TransactionChange.Amount>()
+                    .lastOrNull()
+                    ?.value
+                    ?: existing.amount
+                val check = validateTransactionUpdate(
+                    existing = existing,
+                    newAccount = newAccount,
+                    newAmount = newAmount,
+                    transactions = state.transactions.values,
+                    transfers = state.transfers.values,
+                )
+                val affectedAccount = balanceCheckAccount(existing, newAccount)
+                val adjustment = state.balanceAdjustmentFor(affectedAccount, check)
+                if (adjustment != null) {
+                    val adjId = ulid.next()
+                    val adjContext = nextContext()
+                    append(
+                        SyncEventFactory.balanceIncomeCreated(
+                            eventId = ulid.next(),
+                            deviceId = adjContext.deviceId,
+                            sequence = adjContext.sequence,
+                            clock = adjContext.clock,
+                            transactionId = adjId,
+                            account = adjustment.account,
+                            amount = adjustment.amount,
+                            category = adjustment.category,
+                            occurredAt = nowWithOffset(),
+                        ),
+                    )
+                    adjustmentTransactionId = adjId
+                }
+            }
+            val context = nextContext()
+            append(
+                SyncEventFactory.transactionUpdated(
+                    ulid.next(),
+                    context.deviceId,
+                    context.sequence,
+                    context.clock,
+                    transactionId,
+                    changes,
+                ),
+            )
+            db.setTransactionSuccessful()
+            return adjustmentTransactionId
+        } finally {
+            db.endTransaction()
+        }
     }
 
     @Synchronized
@@ -308,6 +563,9 @@ class OfflineLedgerRepository(context: Context) : SQLiteOpenHelper(
 
     @Synchronized
     fun upsertCategory(category: CategoryDefinition) {
+        require(!SystemCategories.isSystem(category.id)) {
+            "ID kategori sistem tidak dapat dibuat atau diubah."
+        }
         val context = nextContext()
         append(
             SyncEventFactory.categoryUpserted(
@@ -446,6 +704,14 @@ class OfflineLedgerRepository(context: Context) : SQLiteOpenHelper(
         )
     }
 
+    private fun isOnboardingDismissed(): Boolean =
+        readableDatabase.rawQuery(
+            "SELECT value FROM metadata WHERE key = ?",
+            arrayOf(ONBOARDING_DISMISSED_KEY),
+        ).use { cursor ->
+            cursor.moveToFirst() && cursor.getString(0) == "1"
+        }
+
     private fun getDeviceId(): String {
         readableDatabase.rawQuery(
             "SELECT value FROM metadata WHERE key = ?",
@@ -532,6 +798,7 @@ class OfflineLedgerRepository(context: Context) : SQLiteOpenHelper(
         const val DATABASE_NAME = "ruviia.db"
         const val DATABASE_VERSION = 1
         const val DEVICE_ID_KEY = "deviceId"
+        const val ONBOARDING_DISMISSED_KEY = "onboarding.dismissed"
         const val CASH_ACCOUNT_ID = "tunai"
         const val INCOME_CATEGORY = "pemasukan"
         const val DEFAULT_ACCOUNT_SETTING = "account.default"

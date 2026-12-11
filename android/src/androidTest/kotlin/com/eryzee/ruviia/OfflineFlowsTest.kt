@@ -27,6 +27,7 @@ import com.eryzee.ruviia.core.AccountKind
 import com.eryzee.ruviia.core.AllowanceSettings
 import com.eryzee.ruviia.core.CategoryDefinition
 import com.eryzee.ruviia.core.SettingValue
+import com.eryzee.ruviia.core.SystemCategories
 import com.eryzee.ruviia.core.TransactionChange
 import com.eryzee.ruviia.core.TransactionKind
 import com.eryzee.ruviia.core.TransactionSource
@@ -87,6 +88,8 @@ class OfflineFlowsTest {
         composeRule.onNodeWithText("Dompet").performClick()
         scrollWalletToBottom()
         composeRule.onNodeWithContentDescription("Jumlah tunai sekarang").performTextInput("5000")
+        composeRule.onNodeWithText("Hitung ulang tunai").performScrollTo().performClick()
+        scrollWalletToBottom()
         composeRule.onNodeWithText("Catat selisih tunai").performScrollTo().performClick()
         composeRule.onNodeWithTag("wallet_screen_list")
             .performScrollToNode(hasText("Saldo tunai tercatat", substring = true))
@@ -464,6 +467,12 @@ class OfflineFlowsTest {
     @Test
     fun accountCanBeAddedSetAsDefaultAndOverriddenByAtAlias() {
         composeRule.waitUntil(timeoutMillis = 2_000L) {
+            composeRule.onAllNodesWithText("Lewati").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("onboarding_screen_list")
+            .performScrollToNode(hasText("Lewati"))
+        composeRule.onNodeWithText("Lewati").performClick()
+        composeRule.waitUntil(timeoutMillis = 2_000L) {
             composeRule.onAllNodesWithText("Catat pengeluaran").fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithText("Dompet").performClick()
@@ -675,9 +684,18 @@ class OfflineFlowsTest {
         waitForEnabledNode("Simpan")
         composeRule.onNodeWithText("Simpan").performClick()
         composeRule.waitUntil(timeoutMillis = 2_000L) {
-            composeRule.onAllNodesWithText(
-                "Saldo Tunai tidak mencukupi (tersisa Rp 10.000).",
-            ).fetchSemanticsNodes().isNotEmpty()
+            composeRule.onAllNodesWithText("Saldo Tunai kurang Rp 5.000.").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.waitUntil(timeoutMillis = 2_000L) {
+            composeRule.onAllNodesWithText("Catat sebagai saldo tak tercatat & simpan")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        // Tanpa menekan aksi jaring pengaman, pengeluaran tetap ditolak (ADR-021).
+        val afterReject = OfflineLedgerRepository(context)
+        try {
+            assertEquals(1, afterReject.snapshot().events.size)
+        } finally {
+            afterReject.close()
         }
 
         input.performTextClearance()
@@ -729,6 +747,10 @@ class OfflineFlowsTest {
                 "Saldo Tunai tidak mencukupi (tersisa Rp 20.000).",
             ).fetchSemanticsNodes().isNotEmpty()
         }
+        assertTrue(
+            composeRule.onAllNodesWithText("Catat sebagai saldo tak tercatat & simpan")
+                .fetchSemanticsNodes().isEmpty(),
+        )
     }
 
     @Test
@@ -780,9 +802,17 @@ class OfflineFlowsTest {
         composeRule.onNodeWithText("Simpan").performClick()
 
         composeRule.waitUntil(timeoutMillis = 2_000L) {
-            composeRule.onAllNodesWithText(
-                "Saldo GoPay tidak mencukupi (tersisa Rp 0).",
-            ).fetchSemanticsNodes().isNotEmpty()
+            composeRule.onAllNodesWithText("Saldo GoPay kurang Rp 15.000.").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.waitUntil(timeoutMillis = 2_000L) {
+            composeRule.onAllNodesWithText("Catat sebagai saldo tak tercatat & simpan")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        val afterReject = OfflineLedgerRepository(context)
+        try {
+            assertEquals(0, afterReject.snapshot().events.count { it.type == "tx.updated" })
+        } finally {
+            afterReject.close()
         }
     }
 
@@ -810,6 +840,283 @@ class OfflineFlowsTest {
                 composeRule.onAllNodesWithText("Rp 200.000").fetchSemanticsNodes().isNotEmpty() &&
                 composeRule.onAllNodesWithText("Gabungan 2 akun").fetchSemanticsNodes().isNotEmpty()
         }
+    }
+
+    @Test
+    fun onboardingStartSavesOpeningBalancesAccountsAndAllowance() {
+        composeRule.waitUntil(timeoutMillis = 2_000L) {
+            composeRule.onAllNodesWithText("Atur saldo awal").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithContentDescription("Uang tunai di dompet sekarang").performTextInput("100000")
+
+        composeRule.onNodeWithTag("onboarding_screen_list")
+            .performScrollToNode(hasText("Tambah akun"))
+        composeRule.onNodeWithText("Tambah akun").performClick()
+        composeRule.waitUntil(timeoutMillis = 2_000L) {
+            composeRule.onAllNodesWithText("Tambah akun awal").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithContentDescription("Nama akun").performTextInput("BCA")
+        composeRule.onNodeWithContentDescription("Saldo sekarang (rupiah)").performTextInput("250000")
+        composeRule.onNodeWithText("Simpan").performClick()
+
+        composeRule.waitUntil(timeoutMillis = 2_000L) {
+            composeRule.onAllNodesWithText("BCA").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("Tambah akun").performClick()
+        composeRule.waitUntil(timeoutMillis = 2_000L) {
+            composeRule.onAllNodesWithText("Tambah akun awal").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithContentDescription("Nama akun").performTextInput("GoPay")
+        composeRule.onNodeWithContentDescription("Jenis akun", substring = true).performClick()
+        composeRule.onNodeWithTag("onboarding-account-kind-ewallet").performClick()
+        composeRule.onNodeWithText("Simpan").performClick()
+
+        composeRule.onNodeWithTag("onboarding_screen_list")
+            .performScrollToNode(hasText("Jatah harian (rupiah)"))
+        composeRule.onNodeWithContentDescription("Jatah harian (rupiah)").performTextInput("50000")
+
+        composeRule.onNodeWithTag("onboarding_screen_list")
+            .performScrollToNode(hasText("Mulai"))
+        composeRule.onNodeWithText("Mulai").performClick()
+
+        composeRule.waitUntil(timeoutMillis = 2_000L) {
+            composeRule.onAllNodesWithText("Sisa jatah hari ini").fetchSemanticsNodes().isNotEmpty() &&
+                composeRule.onAllNodesWithText("Rp 50.000").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        scenario.recreate()
+        composeRule.waitUntil(timeoutMillis = 2_000L) {
+            composeRule.onAllNodesWithText("Sisa jatah hari ini").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        val repository = OfflineLedgerRepository(InstrumentationRegistry.getInstrumentation().targetContext)
+        try {
+            val snapshot = repository.snapshot()
+            val state = snapshot.state
+            assertEquals(100_000L, calculateAccountBalance("tunai", state.transactions.values, state.transfers.values))
+            assertEquals(250_000L, calculateAccountBalance("bca", state.transactions.values, state.transfers.values))
+            assertEquals(0L, calculateAccountBalance("gopay", state.transactions.values, state.transfers.values))
+            assertTrue("bca" in state.accounts && "gopay" in state.accounts)
+            assertEquals(2, state.transactions.values.count { it.category == SystemCategories.OPENING_BALANCE })
+            assertEquals(SettingValue.Amount(50_000L), state.settings[AllowanceSettings.DAILY])
+            assertTrue(AllowanceSettings.START_DATE in state.settings)
+        } finally {
+            repository.close()
+        }
+    }
+
+    @Test
+    fun onboardingSkipStoresMetadataWithoutEventsAndDoesNotReappear() {
+        composeRule.waitUntil(timeoutMillis = 2_000L) {
+            composeRule.onAllNodesWithText("Atur saldo awal").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("onboarding_screen_list")
+            .performScrollToNode(hasText("Lewati"))
+        composeRule.onNodeWithText("Lewati").performClick()
+
+        composeRule.waitUntil(timeoutMillis = 2_000L) {
+            composeRule.onAllNodesWithText("Sisa jatah hari ini").fetchSemanticsNodes().isNotEmpty()
+        }
+        scenario.recreate()
+        composeRule.waitUntil(timeoutMillis = 2_000L) {
+            composeRule.onAllNodesWithText("Sisa jatah hari ini").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        val repository = OfflineLedgerRepository(InstrumentationRegistry.getInstrumentation().targetContext)
+        try {
+            val snapshot = repository.snapshot()
+            assertTrue(snapshot.events.isEmpty())
+            assertTrue(snapshot.onboardingDismissed)
+        } finally {
+            repository.close()
+        }
+    }
+
+    @Test
+    fun homeAdjustmentSavesPairLeavesZeroAndUndoDeletesBoth() {
+        scenario.close()
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val repository = OfflineLedgerRepository(context)
+        try {
+            repository.addIncome(10_000L, "tunai", "Saldo awal")
+        } finally {
+            repository.close()
+        }
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+
+        waitForEnabledNode("Catat pengeluaran")
+        composeRule.onNodeWithContentDescription("Catat pengeluaran").performTextInput("bakso 15rb")
+        composeRule.waitForIdle()
+        waitForEnabledNode("Simpan")
+        composeRule.onNodeWithText("Simpan").performClick()
+
+        composeRule.waitUntil(timeoutMillis = 2_000L) {
+            composeRule.onAllNodesWithText("Saldo Tunai kurang Rp 5.000.").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("Catat sebagai saldo tak tercatat & simpan").performClick()
+        composeRule.waitUntil(timeoutMillis = 2_000L) {
+            composeRule.onAllNodesWithText("bakso").fetchSemanticsNodes().isNotEmpty() &&
+                composeRule.onAllNodesWithText("Urungkan transaksi terakhir").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        val afterSave = OfflineLedgerRepository(context)
+        try {
+            val state = afterSave.snapshot().state
+            assertEquals(0L, calculateAccountBalance("tunai", state.transactions.values, state.transfers.values))
+            val adjustment = state.transactions.values.single { it.category == SystemCategories.UNRECORDED_CASH }
+            assertEquals(TransactionKind.INCOME, adjustment.kind)
+            assertEquals(5_000L, adjustment.amount)
+        } finally {
+            afterSave.close()
+        }
+
+        composeRule.onNodeWithText("Urungkan transaksi terakhir").performClick()
+        composeRule.waitUntil(timeoutMillis = 2_000L) {
+            composeRule.onAllNodesWithText("Urungkan transaksi terakhir").fetchSemanticsNodes().isEmpty()
+        }
+
+        val afterUndo = OfflineLedgerRepository(context)
+        try {
+            val snapshot = afterUndo.snapshot()
+            val state = snapshot.state
+            assertEquals(10_000L, calculateAccountBalance("tunai", state.transactions.values, state.transfers.values))
+            assertEquals(2, snapshot.events.count { it.type == "tx.deleted" })
+            assertTrue(state.transactions.values.none { it.category == SystemCategories.UNRECORDED_CASH })
+            assertTrue(state.transactions.values.none { it.note == "bakso" })
+        } finally {
+            afterUndo.close()
+        }
+    }
+
+    @Test
+    fun historyEditAdjustmentSavesIncomeAndUpdateLeavingZeroBalance() {
+        scenario.close()
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val repository = OfflineLedgerRepository(context)
+        try {
+            repository.upsertAccount(AccountDefinition("bca", "BCA", AccountKind.BANK, listOf("bca")))
+            repository.addIncome(30_000L, "tunai", "Saldo tunai")
+            repository.addQuickEntry(
+                amount = 15_000L,
+                account = "tunai",
+                category = "makan",
+                note = "bakso",
+                tags = emptyList(),
+                fuel = null,
+            )
+        } finally {
+            repository.close()
+        }
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+
+        composeRule.waitUntil(timeoutMillis = 2_000L) {
+            composeRule.onAllNodesWithText("Riwayat").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("Riwayat").performClick()
+        composeRule.waitUntil(timeoutMillis = 2_000L) {
+            composeRule.onAllNodesWithText("Ubah").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onAllNodesWithText("Ubah")[0].performClick()
+        composeRule.waitUntil(timeoutMillis = 2_000L) {
+            composeRule.onAllNodesWithContentDescription("Sumber dana", substring = true)
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithContentDescription("Sumber dana", substring = true).performClick()
+        composeRule.onNodeWithTag("edit-account-option-bca").performScrollTo().performClick()
+        composeRule.onNodeWithText("Simpan").performClick()
+
+        composeRule.waitUntil(timeoutMillis = 2_000L) {
+            composeRule.onAllNodesWithText("Saldo BCA kurang Rp 15.000.").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("Catat sebagai saldo tak tercatat & simpan").performClick()
+        composeRule.waitUntil(timeoutMillis = 2_000L) {
+            composeRule.onAllNodesWithText("Penyesuaian saldo • BCA • ", substring = true)
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+
+        val afterEdit = OfflineLedgerRepository(context)
+        try {
+            val state = afterEdit.snapshot().state
+            assertEquals(0L, calculateAccountBalance("bca", state.transactions.values, state.transfers.values))
+            assertEquals(30_000L, calculateAccountBalance("tunai", state.transactions.values, state.transfers.values))
+            val adjustment = state.transactions.values.single { it.category == SystemCategories.BALANCE_ADJUSTMENT }
+            assertEquals(15_000L, adjustment.amount)
+        } finally {
+            afterEdit.close()
+        }
+    }
+
+    @Test
+    fun systemCategoriesAreHiddenRejectedInEditorAndRenderedReadable() {
+        scenario.close()
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val repository = OfflineLedgerRepository(context)
+        try {
+            repository.completeOnboarding(
+                cashBalance = 20_000L,
+                accounts = listOf(
+                    com.eryzee.ruviia.data.OnboardingAccountInput(
+                        account = AccountDefinition("bca", "BCA", AccountKind.BANK, listOf("bca")),
+                        openingBalance = 0L,
+                    ),
+                ),
+                dailyAllowance = null,
+                today = "2026-12-10",
+            )
+            // Editor repository menolak kategori sistem.
+            SystemCategories.ids.forEach { id ->
+                assertTrue(
+                    runCatching {
+                        repository.upsertCategory(CategoryDefinition(id, id, listOf("uji"), daily = false))
+                    }.isFailure,
+                )
+            }
+            // Tanpa jatah harian di onboarding, allowance.startDate belum ditulis.
+            assertTrue(AllowanceSettings.START_DATE !in repository.snapshot().state.settings)
+        } finally {
+            repository.close()
+        }
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+
+        waitForEnabledNode("Catat pengeluaran")
+        // Kategori sistem tidak muncul di pemilih kategori Beranda.
+        assertTrue(composeRule.onAllNodesWithText("saldo-awal").fetchSemanticsNodes().isEmpty())
+        assertTrue(composeRule.onAllNodesWithText("penyesuaian-saldo").fetchSemanticsNodes().isEmpty())
+        assertTrue(composeRule.onAllNodesWithText("tunai-tak-tercatat").fetchSemanticsNodes().isEmpty())
+
+        // Riwayat menampilkan nama terbaca ("Saldo awal"), bukan ID mentah.
+        composeRule.onNodeWithText("Riwayat").performClick()
+        composeRule.waitUntil(timeoutMillis = 2_000L) {
+            composeRule.onAllNodesWithText("Saldo awal • Tunai • ", substring = true)
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        assertTrue(composeRule.onAllNodesWithText("saldo-awal", substring = true).fetchSemanticsNodes().isEmpty())
+
+        // Editor kategori di Pengaturan menolak nama yang menghasilkan ID kategori sistem.
+        composeRule.onNodeWithText("Lainnya").performClick()
+        composeRule.waitUntil(timeoutMillis = 2_000L) {
+            composeRule.onAllNodesWithText("Atur").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("Atur").performClick()
+        composeRule.waitUntil(timeoutMillis = 2_000L) {
+            composeRule.onAllNodesWithText("Tambah kategori").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("Tambah kategori").performScrollTo().performClick()
+        composeRule.waitUntil(timeoutMillis = 2_000L) {
+            composeRule.onAllNodesWithContentDescription("Nama kategori").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithContentDescription("Nama kategori").performTextInput("Saldo awal")
+        composeRule.onNodeWithContentDescription("Kata kunci, pisahkan dengan koma").performTextInput("awal")
+        composeRule.onAllNodesWithText("Tambah kategori").fetchSemanticsNodes()
+        // Klik tombol konfirmasi di dalam sheet (node terakhir berlabel "Tambah kategori").
+        val addButtons = composeRule.onAllNodesWithText("Tambah kategori")
+        addButtons[addButtons.fetchSemanticsNodes().lastIndex].performClick()
+        composeRule.waitUntil(timeoutMillis = 2_000L) {
+            composeRule.onAllNodesWithText("Nama ini dipakai kategori sistem. Gunakan nama lain.")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("Batal").performClick()
+        composeRule.waitForIdle()
     }
 
     private fun scrollWalletToBottom() {

@@ -42,6 +42,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import com.eryzee.ruviia.R
 import com.eryzee.ruviia.core.TransactionChange
+import com.eryzee.ruviia.data.AdjustedTransactionResult
 import com.eryzee.ruviia.data.LedgerSnapshot
 import com.eryzee.ruviia.data.OfflineLedgerRepository
 import com.eryzee.ruviia.theme.Tokens
@@ -50,10 +51,10 @@ import java.time.LocalDate
 import java.time.ZonedDateTime
 import kotlinx.coroutines.delay
 
-internal typealias LedgerAction = (OfflineLedgerRepository) -> String?
-internal typealias LedgerCompletion = (LedgerSnapshot?, String?, String?) -> Unit
+internal typealias LedgerAction = (OfflineLedgerRepository) -> Any?
+internal typealias LedgerCompletion = (LedgerSnapshot?, String?, Any?) -> Unit
 internal typealias LedgerRefresh = (LedgerCompletion) -> Unit
-internal typealias LedgerSubmit = (LedgerAction, (String?) -> Unit) -> Unit
+internal typealias LedgerSubmit = (LedgerAction, (Any?) -> Unit) -> Unit
 
 private enum class LedgerPage {
     HOME,
@@ -79,7 +80,7 @@ internal fun RuviiaApp(
     var moreOpen by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    var undoTransactionId by remember { mutableStateOf<String?>(null) }
+    var undoTransactionIds by remember { mutableStateOf<List<String>>(emptyList()) }
     var changeAccountTransactionId by remember { mutableStateOf<String?>(null) }
     var toastSeq by remember { mutableLongStateOf(0L) }
     var toast by remember { mutableStateOf<ToastMessage?>(null) }
@@ -143,10 +144,11 @@ internal fun RuviiaApp(
         }
     }
 
-    fun undoTransaction(transactionId: String) {
-        submit({ repository -> repository.undoTransaction(transactionId); null }) {
-            if (undoTransactionId == transactionId) {
-                undoTransactionId = null
+    fun undoTransactions(transactionIds: List<String>) {
+        if (transactionIds.isEmpty()) return
+        submit({ repository -> repository.undoTransactions(transactionIds); null }) {
+            if (undoTransactionIds == transactionIds) {
+                undoTransactionIds = emptyList()
             }
             showToast(resources.getString(R.string.toast_undone), ToastTone.Neutral)
         }
@@ -167,9 +169,11 @@ internal fun RuviiaApp(
     }
 
     val current = snapshot
+    val showOnboarding = current != null && current.events.isEmpty() && !current.onboardingDismissed
     // #25: keyboard menutupi BottomNav; area konten hanya perlu diperkecil sebesar bagian IME yang
     // melebihi tinggi BottomNav, supaya field paling bawah tetap bisa digulir ke atas keyboard.
     var bottomNavHeightPx by remember { mutableIntStateOf(0) }
+    val activeBottomNavHeightPx = if (showOnboarding) 0 else bottomNavHeightPx
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -180,7 +184,7 @@ internal fun RuviiaApp(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.ime.exclude(WindowInsets(bottom = bottomNavHeightPx)))
+                .windowInsetsPadding(WindowInsets.ime.exclude(WindowInsets(bottom = activeBottomNavHeightPx)))
                 .background(c.background)
                 .pointerInput(Unit) {
                     detectTapGestures(onTap = { focusManager.clearFocus() })
@@ -223,12 +227,35 @@ internal fun RuviiaApp(
                         Text(stringResource(R.string.retry_action))
                     }
                 }
+                showOnboarding -> OnboardingScreen(
+                    busy = busy,
+                    onComplete = { cashBalance, accounts, dailyAllowance ->
+                        submit(
+                            { repository ->
+                                repository.completeOnboarding(
+                                    cashBalance = cashBalance,
+                                    accounts = accounts,
+                                    dailyAllowance = dailyAllowance,
+                                    today = currentDate.toString(),
+                                )
+                                null
+                            },
+                        ) {
+                            page = LedgerPage.HOME
+                        }
+                    },
+                    onSkip = {
+                        submit({ repository -> repository.dismissOnboarding(); null }) {
+                            page = LedgerPage.HOME
+                        }
+                    },
+                )
                 else -> when (page) {
                     LedgerPage.HOME -> HomeScreen(
                         today = currentDate,
                         snapshot = current,
                         busy = busy,
-                        undoAvailable = undoTransactionId != null,
+                        undoAvailable = undoTransactionIds.isNotEmpty(),
                         onSave = { entry, categoryId, onSaved ->
                             submit(
                                 { repository ->
@@ -248,8 +275,9 @@ internal fun RuviiaApp(
                                         },
                                     )
                                 },
-                            ) { id ->
-                                undoTransactionId = id
+                            ) { result ->
+                                val id = result as? String
+                                undoTransactionIds = listOfNotNull(id)
                                 onSaved()
                                 // #32: toast menyebut dompet yang dipakai; Urungkan tetap ada di Beranda.
                                 showToast(
@@ -264,32 +292,69 @@ internal fun RuviiaApp(
                                 )
                             }
                         },
-                        onUndo = {
-                            val transactionId = undoTransactionId ?: return@HomeScreen
-                            undoTransaction(transactionId)
+                        onSaveWithAdjustment = { entry, categoryId, onSaved ->
+                            submit(
+                                { repository ->
+                                    repository.addQuickEntryWithAdjustment(
+                                        amount = entry.amount,
+                                        account = entry.account,
+                                        category = categoryId,
+                                        note = entry.note,
+                                        tags = entry.tags,
+                                        fuel = entry.fuel?.let {
+                                            com.eryzee.ruviia.core.FuelDetails(
+                                                litersMilli = it.litersMilli,
+                                                litersEstimated = it.litersEstimated,
+                                                odometerKm = it.odometerKm,
+                                                full = it.full,
+                                            )
+                                        },
+                                    )
+                                },
+                            ) { result ->
+                                val saved = result as? AdjustedTransactionResult
+                                undoTransactionIds = listOfNotNull(
+                                    saved?.transactionId,
+                                    saved?.adjustmentTransactionId,
+                                )
+                                onSaved()
+                                showToast(
+                                    title = resources.getString(R.string.toast_saved),
+                                    description = resources.getString(
+                                        R.string.toast_saved_from,
+                                        accountDisplayName(resources, current.state.accountsForUi(), entry.account),
+                                    ),
+                                    tone = ToastTone.Success,
+                                    actionLabel = saved?.transactionId?.let {
+                                        resources.getString(R.string.toast_change_account)
+                                    },
+                                    onAction = saved?.transactionId?.let { savedId ->
+                                        { changeAccountTransactionId = savedId }
+                                    },
+                                )
+                            }
                         },
+                        onUndo = { undoTransactions(undoTransactionIds) },
                         onNavigateToHistory = { page = LedgerPage.HISTORY },
                     )
                     LedgerPage.INCOME -> IncomeScreen(
                         state = current.state,
                         busy = busy,
-                        undoAvailable = undoTransactionId != null,
+                        undoAvailable = undoTransactionIds.isNotEmpty(),
                         onSave = { account, amount, note, onSaved ->
-                            submit({ repository -> repository.addIncome(amount, account, note) }) { id ->
-                                undoTransactionId = id
+                            submit({ repository -> repository.addIncome(amount, account, note) }) { result ->
+                                val id = result as? String
+                                undoTransactionIds = listOfNotNull(id)
                                 onSaved()
                                 showToast(
                                     title = resources.getString(R.string.toast_saved),
                                     tone = ToastTone.Success,
                                     actionLabel = id?.let { resources.getString(R.string.toast_undo) },
-                                    onAction = id?.let { savedId -> { undoTransaction(savedId) } },
+                                    onAction = id?.let { savedId -> { undoTransactions(listOf(savedId)) } },
                                 )
                             }
                         },
-                        onUndo = {
-                            val transactionId = undoTransactionId ?: return@IncomeScreen
-                            undoTransaction(transactionId)
-                        },
+                        onUndo = { undoTransactions(undoTransactionIds) },
                     )
                     LedgerPage.HISTORY -> HistoryScreen(
                         today = currentDate,
@@ -297,6 +362,11 @@ internal fun RuviiaApp(
                         busy = busy,
                         onUpdate = { id, changes ->
                             submit({ repository -> repository.updateTransaction(id, changes); null }) {
+                                showToast(resources.getString(R.string.toast_updated), ToastTone.Success)
+                            }
+                        },
+                        onUpdateWithAdjustment = { id, changes ->
+                            submit({ repository -> repository.updateTransactionWithAdjustment(id, changes); null }) {
                                 showToast(resources.getString(R.string.toast_updated), ToastTone.Success)
                             }
                         },
@@ -382,27 +452,31 @@ internal fun RuviiaApp(
             }
         }
 
-        BottomNav(
-            items = navItems,
-            activeId = activeNavId,
-            moreOpen = moreOpen,
-            onSelect = { selectedId ->
-                focusManager.clearFocus()
-                moreOpen = false
-                page = when (selectedId) {
-                    "home" -> LedgerPage.HOME
-                    "income" -> LedgerPage.INCOME
-                    "history" -> LedgerPage.HISTORY
-                    "wallet" -> LedgerPage.WALLET
-                    else -> page
-                }
-            },
-            onOpenMore = {
-                focusManager.clearFocus()
-                moreOpen = true
-            },
-            modifier = Modifier.onSizeChanged { bottomNavHeightPx = it.height },
-        )
+        if (!showOnboarding) {
+            BottomNav(
+                items = navItems,
+                activeId = activeNavId,
+                moreOpen = moreOpen,
+                onSelect = { selectedId ->
+                    focusManager.clearFocus()
+                    moreOpen = false
+                    toast = null
+                    page = when (selectedId) {
+                        "home" -> LedgerPage.HOME
+                        "income" -> LedgerPage.INCOME
+                        "history" -> LedgerPage.HISTORY
+                        "wallet" -> LedgerPage.WALLET
+                        else -> page
+                    }
+                },
+                onOpenMore = {
+                    focusManager.clearFocus()
+                    toast = null
+                    moreOpen = true
+                },
+                modifier = Modifier.onSizeChanged { bottomNavHeightPx = it.height },
+            )
+        }
     }
 
     snapshot?.let { loaded ->

@@ -44,6 +44,7 @@ import com.eryzee.ruviia.R
 import com.eryzee.ruviia.core.AccountDefinition
 import com.eryzee.ruviia.core.AccountKind
 import com.eryzee.ruviia.core.AllowanceSettings
+import com.eryzee.ruviia.core.BalanceAdjustment
 import com.eryzee.ruviia.core.BalanceCheckResult
 import com.eryzee.ruviia.core.CarryPolicy
 import com.eryzee.ruviia.core.CategoryDefinition
@@ -54,9 +55,12 @@ import com.eryzee.ruviia.core.QuickEntryFailure
 import com.eryzee.ruviia.core.QuickEntryParser
 import com.eryzee.ruviia.core.QuickEntryResult
 import com.eryzee.ruviia.core.SettingValue
+import com.eryzee.ruviia.core.SystemCategories
 import com.eryzee.ruviia.core.Transaction
 import com.eryzee.ruviia.core.TransactionChange
 import com.eryzee.ruviia.core.TransactionKind
+import com.eryzee.ruviia.core.balanceAdjustmentFor
+import com.eryzee.ruviia.core.balanceCheckAccount
 import com.eryzee.ruviia.core.calculateAccountBalance
 import com.eryzee.ruviia.core.calculateFuelEfficiencyMilliKmPerLiter
 import com.eryzee.ruviia.core.calculateTotalBalance
@@ -65,6 +69,7 @@ import com.eryzee.ruviia.core.estimateLitersMilli
 import com.eryzee.ruviia.core.validateAccountDebit
 import com.eryzee.ruviia.core.validateTransactionUpdate
 import com.eryzee.ruviia.data.LedgerSnapshot
+import com.eryzee.ruviia.data.OnboardingAccountInput
 import com.eryzee.ruviia.theme.RuviiaTheme
 import com.eryzee.ruviia.theme.Tokens
 import com.eryzee.ruviia.theme.currentColors
@@ -119,6 +124,321 @@ private fun HorizontalHairline() {
     )
 }
 
+private data class PendingQuickAdjustment(
+    val entry: com.eryzee.ruviia.core.ParsedQuickEntry,
+    val categoryId: String,
+    val adjustment: BalanceAdjustment,
+)
+
+@Composable
+internal fun OnboardingScreen(
+    busy: Boolean,
+    onComplete: (Long, List<OnboardingAccountInput>, Long?) -> Unit,
+    onSkip: () -> Unit,
+) {
+    val c = currentColors()
+    val resources = LocalContext.current.resources
+    var cashBalanceInput by remember { mutableStateOf("") }
+    var cashError by remember { mutableStateOf(false) }
+    var allowanceInput by remember { mutableStateOf("") }
+    var allowanceError by remember { mutableStateOf(false) }
+    var extraAccounts by remember { mutableStateOf<List<OnboardingAccountInput>>(emptyList()) }
+    var addAccountSheetOpen by remember { mutableStateOf(false) }
+    var newAccountName by remember { mutableStateOf("") }
+    var newAccountKind by remember { mutableStateOf(AccountKind.BANK) }
+    var newAccountBalance by remember { mutableStateOf("") }
+    var newAccountError by remember { mutableStateOf<String?>(null) }
+    val aliasPattern = remember { Regex("""[A-Za-z0-9_-]+""") }
+
+    fun openAddAccountSheet() {
+        newAccountName = ""
+        newAccountKind = AccountKind.BANK
+        newAccountBalance = ""
+        newAccountError = null
+        addAccountSheetOpen = true
+    }
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("onboarding_screen_list"),
+        contentPadding = PaddingValues(Tokens.Spacing.lg),
+        verticalArrangement = Arrangement.spacedBy(Tokens.Spacing.md),
+    ) {
+        item {
+            PageHeader(
+                title = stringResource(R.string.onboarding_title),
+                lead = stringResource(R.string.onboarding_lead),
+            )
+        }
+        item {
+            LedgerSection(title = stringResource(R.string.onboarding_cash_section_title)) {
+                TextField(
+                    value = cashBalanceInput,
+                    onValueChange = {
+                        cashBalanceInput = it.filter(Char::isDigit)
+                        cashError = false
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = stringResource(R.string.onboarding_cash_balance_label),
+                    hint = stringResource(R.string.onboarding_cash_balance_hint),
+                    numeric = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    visualTransformation = RupiahDigitGroupingTransformation,
+                    singleLine = true,
+                    enabled = !busy,
+                    invalid = cashError,
+                    error = if (cashError) stringResource(R.string.invalid_amount) else null,
+                )
+            }
+        }
+        item {
+            LedgerSection(
+                title = stringResource(R.string.onboarding_accounts_section_title),
+                description = stringResource(R.string.onboarding_accounts_section_description),
+            ) {
+                if (extraAccounts.isNotEmpty()) {
+                    GroupedList {
+                        extraAccounts.forEach { item ->
+                            GroupedListItem {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(Tokens.Spacing.md),
+                                    verticalArrangement = Arrangement.spacedBy(Tokens.Spacing.sm),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(Tokens.Spacing.sm),
+                                        verticalAlignment = Alignment.Top,
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.weight(1f),
+                                            verticalArrangement = Arrangement.spacedBy(Tokens.Spacing.half),
+                                        ) {
+                                            Text(
+                                                text = item.account.name,
+                                                style = Tokens.Typography.bodyStrong.merge(TextStyle(color = c.inkPrimary)),
+                                            )
+                                            Text(
+                                                text = accountKindName(item.account.kind),
+                                                style = Tokens.Typography.caption.merge(TextStyle(color = c.inkSecondary)),
+                                            )
+                                        }
+                                        Text(
+                                            text = formatCurrency(item.openingBalance),
+                                            style = Tokens.Typography.numberBodyStrong.merge(TextStyle(color = c.inkPrimary)),
+                                        )
+                                    }
+                                    HorizontalHairline()
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.End,
+                                    ) {
+                                        Button(
+                                            variant = ButtonVariant.Danger,
+                                            size = ButtonSize.Small,
+                                            onClick = {
+                                                extraAccounts = extraAccounts.filterNot { it.account.id == item.account.id }
+                                            },
+                                            enabled = !busy,
+                                        ) {
+                                            Text(stringResource(R.string.delete_action))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                Button(
+                    variant = ButtonVariant.Secondary,
+                    fullWidth = true,
+                    onClick = ::openAddAccountSheet,
+                    enabled = !busy,
+                ) {
+                    Text(stringResource(R.string.onboarding_add_account))
+                }
+            }
+        }
+        item {
+            LedgerSection(title = stringResource(R.string.onboarding_allowance_section_title)) {
+                TextField(
+                    value = allowanceInput,
+                    onValueChange = {
+                        allowanceInput = it.filter(Char::isDigit)
+                        allowanceError = false
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = stringResource(R.string.onboarding_allowance_label),
+                    hint = stringResource(R.string.onboarding_allowance_hint),
+                    numeric = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    visualTransformation = RupiahDigitGroupingTransformation,
+                    singleLine = true,
+                    enabled = !busy,
+                    invalid = allowanceError,
+                    error = if (allowanceError) stringResource(R.string.invalid_amount) else null,
+                )
+            }
+        }
+        item {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(Tokens.Spacing.sm),
+            ) {
+                Button(
+                    onClick = {
+                        val cashBalance = if (cashBalanceInput.isBlank()) {
+                            0L
+                        } else {
+                            cashBalanceInput.toLongOrNull()
+                        }
+                        val parsedAllowance = if (allowanceInput.isBlank()) {
+                            null
+                        } else {
+                            allowanceInput.toLongOrNull()
+                        }
+                        cashError = cashBalance == null || cashBalance < 0L
+                        allowanceError = allowanceInput.isNotBlank() && (parsedAllowance == null || parsedAllowance < 0L)
+                        if (!cashError && !allowanceError && cashBalance != null) {
+                            onComplete(
+                                cashBalance,
+                                extraAccounts,
+                                parsedAllowance?.takeIf { it > 0L },
+                            )
+                        }
+                    },
+                    variant = ButtonVariant.Primary,
+                    fullWidth = true,
+                    enabled = !busy,
+                ) {
+                    Text(stringResource(R.string.onboarding_start_action))
+                }
+                Button(
+                    onClick = onSkip,
+                    variant = ButtonVariant.Ghost,
+                    fullWidth = true,
+                    enabled = !busy,
+                ) {
+                    Text(stringResource(R.string.onboarding_skip_action))
+                }
+            }
+        }
+    }
+
+    Sheet(
+        open = addAccountSheetOpen,
+        onOpenChange = { open ->
+            addAccountSheetOpen = open
+            if (!open) newAccountError = null
+        },
+        title = stringResource(R.string.onboarding_add_account_title),
+        ground = SheetGround.Raised,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(
+                    start = Tokens.Spacing.card,
+                    end = Tokens.Spacing.card,
+                    bottom = Tokens.Spacing.card,
+                ),
+            verticalArrangement = Arrangement.spacedBy(Tokens.Spacing.md),
+        ) {
+            TextField(
+                value = newAccountName,
+                onValueChange = { newAccountName = it; newAccountError = null },
+                modifier = Modifier.fillMaxWidth(),
+                label = stringResource(R.string.account_name_label),
+                singleLine = true,
+                enabled = !busy,
+                invalid = newAccountError != null,
+                error = newAccountError,
+            )
+            Select(
+                label = stringResource(R.string.account_kind_label),
+                selectedValue = newAccountKind,
+                options = AccountKind.entries.map { kind ->
+                    SelectOption(
+                        value = kind,
+                        label = accountKindName(kind),
+                        testTag = "onboarding-account-kind-${kind.name.lowercase(Locale.ROOT)}",
+                    )
+                },
+                disabled = busy,
+                onSelected = { newAccountKind = it },
+            )
+            TextField(
+                value = newAccountBalance,
+                onValueChange = { newAccountBalance = it.filter(Char::isDigit); newAccountError = null },
+                modifier = Modifier.fillMaxWidth(),
+                label = stringResource(R.string.onboarding_account_balance_label),
+                hint = stringResource(R.string.onboarding_account_balance_hint),
+                numeric = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                visualTransformation = RupiahDigitGroupingTransformation,
+                singleLine = true,
+                enabled = !busy,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(Tokens.Spacing.sm, Alignment.End),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Button(
+                    variant = ButtonVariant.Ghost,
+                    onClick = { addAccountSheetOpen = false },
+                    enabled = !busy,
+                ) {
+                    Text(stringResource(R.string.cancel_action))
+                }
+                Button(
+                    variant = ButtonVariant.Primary,
+                    onClick = {
+                        val trimmedName = newAccountName.trim()
+                        val id = accountIdFromName(trimmedName)
+                        val alias = accountAliasFromName(trimmedName)
+                        val balance = if (newAccountBalance.isBlank()) {
+                            0L
+                        } else {
+                            newAccountBalance.toLongOrNull()
+                        }
+                        val existingIds = extraAccounts.map { it.account.id }.toSet()
+                        val existingAliases = extraAccounts.flatMap { it.account.aliases }.toSet()
+                        when {
+                            trimmedName.isBlank() || id.isBlank() || !aliasPattern.matches(alias) -> {
+                                newAccountError = resources.getString(R.string.invalid_form)
+                            }
+                            id == "tunai" || id in existingIds || alias == "tunai" || alias in existingAliases -> {
+                                newAccountError = resources.getString(R.string.onboarding_account_duplicate_error)
+                            }
+                            balance == null || balance < 0L -> {
+                                newAccountError = resources.getString(R.string.invalid_amount)
+                            }
+                            else -> {
+                                extraAccounts = extraAccounts + OnboardingAccountInput(
+                                    account = AccountDefinition(
+                                        id = id,
+                                        name = trimmedName,
+                                        kind = newAccountKind,
+                                        aliases = listOf(alias),
+                                    ),
+                                    openingBalance = balance,
+                                )
+                                addAccountSheetOpen = false
+                            }
+                        }
+                    },
+                    enabled = !busy,
+                ) {
+                    Text(stringResource(R.string.save_action))
+                }
+            }
+        }
+    }
+}
+
 @Composable
 internal fun HomeScreen(
     snapshot: LedgerSnapshot,
@@ -128,6 +448,7 @@ internal fun HomeScreen(
     onUndo: () -> Unit,
     onNavigateToHistory: () -> Unit,
     today: LocalDate = today(),
+    onSaveWithAdjustment: (com.eryzee.ruviia.core.ParsedQuickEntry, String, () -> Unit) -> Unit = onSave,
 ) {
     val c = currentColors()
     val resources = LocalContext.current.resources
@@ -142,6 +463,7 @@ internal fun HomeScreen(
     val input = inputState.text.toString()
     var parseError by remember { mutableStateOf<QuickEntryFailure?>(null) }
     var balanceError by remember(state) { mutableStateOf<String?>(null) }
+    var pendingAdjustment by remember(state) { mutableStateOf<PendingQuickAdjustment?>(null) }
     val date = today
     val fuelPrice = state.fuelPriceFor(date.toString())
     val parsedInputResult = remember(input, fuelPrice, selectedAccountId, accounts) {
@@ -165,6 +487,7 @@ internal fun HomeScreen(
             .collect { text ->
                 parseError = null
                 balanceError = null
+                pendingAdjustment = null
                 selectedCategoryId = null
                 val parsed = QuickEntryParser.parse(text, fuelPrice, selectedAccountId, accounts)
                 if (parsed is QuickEntryResult.Success) {
@@ -183,6 +506,7 @@ internal fun HomeScreen(
         when (val result = QuickEntryParser.parse(input, fuelPrice, selectedAccountId, accounts)) {
             is QuickEntryResult.Failure -> {
                 balanceError = null
+                pendingAdjustment = null
                 parseError = result.reason
             }
             is QuickEntryResult.Success -> {
@@ -199,20 +523,24 @@ internal fun HomeScreen(
                     transactions = state.transactions.values,
                     transfers = state.transfers.values,
                 )
-                if (balanceCheck is BalanceCheckResult.Insufficient) {
+                val adjustment = state.balanceAdjustmentFor(result.entry.account, balanceCheck)
+                if (adjustment != null) {
                     balanceError = resources.getString(
-                        R.string.insufficient_balance_error,
-                        accountDisplayName(resources, accounts, result.entry.account),
-                        formatCurrencyText(resources, balanceCheck.availableBalance),
+                        R.string.balance_shortfall_error,
+                        accountDisplayName(resources, accounts, adjustment.account),
+                        formatCurrencyText(resources, adjustment.amount),
                     )
+                    pendingAdjustment = PendingQuickAdjustment(result.entry, categoryId, adjustment)
                     return
                 }
                 balanceError = null
+                pendingAdjustment = null
                 onSave(result.entry, categoryId) {
                     inputState.clearText()
                     selectedAccountId = defaultAccountId
                     selectedCategoryId = null
                     balanceError = null
+                    pendingAdjustment = null
                 }
             }
         }
@@ -256,6 +584,24 @@ internal fun HomeScreen(
                         )
                     },
                 )
+                pendingAdjustment?.let { pending ->
+                    Button(
+                        onClick = {
+                            onSaveWithAdjustment(pending.entry, pending.categoryId) {
+                                inputState.clearText()
+                                selectedAccountId = defaultAccountId
+                                selectedCategoryId = null
+                                balanceError = null
+                                pendingAdjustment = null
+                            }
+                        },
+                        variant = ButtonVariant.Secondary,
+                        fullWidth = true,
+                        enabled = !busy,
+                    ) {
+                        Text(stringResource(R.string.balance_adjustment_save_action))
+                    }
+                }
                 Text(
                     text = stringResource(R.string.entry_source_default, accountName(accounts, defaultAccountId)),
                     style = Tokens.Typography.caption.merge(TextStyle(color = c.inkTertiary)),
@@ -279,6 +625,7 @@ internal fun HomeScreen(
                     onValueChange = {
                         selectedAccountId = it
                         balanceError = null
+                        pendingAdjustment = null
                     },
                     fullWidth = true,
                 )
@@ -286,7 +633,10 @@ internal fun HomeScreen(
                     label = "",
                     options = categories.map { category -> SegmentOption(category.id, category.name) },
                     value = selectedCategoryId,
-                    onValueChange = { selectedCategoryId = it },
+                    onValueChange = {
+                        selectedCategoryId = it
+                        pendingAdjustment = null
+                    },
                     fullWidth = true,
                 )
                 if (parsedInput != null && selectedCategoryId == null) {
@@ -366,6 +716,7 @@ internal fun HistoryScreen(
     onUpdate: (String, List<TransactionChange>) -> Unit,
     onDelete: (String) -> Unit,
     today: LocalDate = today(),
+    onUpdateWithAdjustment: (String, List<TransactionChange>) -> Unit = onUpdate,
 ) {
     val c = currentColors()
     val categories = state.categoryDefinitions()
@@ -443,6 +794,10 @@ internal fun HistoryScreen(
             onDismiss = { editing = null },
             onSave = { changes ->
                 onUpdate(transaction.id, changes)
+                editing = null
+            },
+            onSaveWithAdjustment = { changes ->
+                onUpdateWithAdjustment(transaction.id, changes)
                 editing = null
             },
         )
@@ -643,6 +998,7 @@ private fun EditTransactionDialog(
     categories: List<CategoryDefinition>,
     onDismiss: () -> Unit,
     onSave: (List<TransactionChange>) -> Unit,
+    onSaveWithAdjustment: (List<TransactionChange>) -> Unit = onSave,
 ) {
     val resources = LocalContext.current.resources
     var amount by remember(transaction.id) { mutableStateOf(transaction.amount.toString()) }
@@ -651,6 +1007,9 @@ private fun EditTransactionDialog(
     var category by remember(transaction.id) { mutableStateOf(transaction.category) }
     var invalid by remember(transaction.id) { mutableStateOf(false) }
     var balanceError by remember(transaction.id, state) { mutableStateOf<String?>(null) }
+    var pendingAdjustmentChanges by remember(transaction.id, state) {
+        mutableStateOf<List<TransactionChange>?>(null)
+    }
 
     val dailyLabel = stringResource(R.string.category_badge_daily)
     val nonDailyLabel = stringResource(R.string.category_badge_non_daily)
@@ -679,7 +1038,16 @@ private fun EditTransactionDialog(
     // #27: kategori dipilih dari dropdown berkelompok (tanpa keyboard), sama seperti sumber dana.
     // Pemilih kategori di sheet dengan pencarian direncanakan untuk v0.2.0.
     val unlistedLabel = stringResource(R.string.category_group_unlisted)
-    val categoryGroups = remember(categories, transaction.category, transaction.kind, dailyLabel, nonDailyLabel, unlistedLabel) {
+    val currentSystemCategoryLabel = systemCategoryName(transaction.category)
+    val categoryGroups = remember(
+        categories,
+        transaction.category,
+        transaction.kind,
+        dailyLabel,
+        nonDailyLabel,
+        unlistedLabel,
+        currentSystemCategoryLabel,
+    ) {
         fun option(item: CategoryDefinition) = SelectOption(
             value = item.id,
             label = item.name,
@@ -703,7 +1071,7 @@ private fun EditTransactionDialog(
                         listOf(
                             SelectOption(
                                 value = transaction.category,
-                                label = transaction.category,
+                                label = currentSystemCategoryLabel ?: transaction.category,
                                 testTag = "edit-category-option-${transaction.category}",
                             ),
                         ),
@@ -727,6 +1095,7 @@ private fun EditTransactionDialog(
                                 amount = it.filter(Char::isDigit)
                                 invalid = false
                                 balanceError = null
+                                pendingAdjustmentChanges = null
                             },
                             numeric = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -735,6 +1104,15 @@ private fun EditTransactionDialog(
                             error = if (invalid) stringResource(R.string.invalid_amount) else balanceError,
                             singleLine = true,
                         )
+                        pendingAdjustmentChanges?.let { changes ->
+                            Button(
+                                onClick = { onSaveWithAdjustment(changes) },
+                                variant = ButtonVariant.Secondary,
+                                fullWidth = true,
+                            ) {
+                                Text(stringResource(R.string.balance_adjustment_save_action))
+                            }
+                        }
                         Select(
                             label = stringResource(R.string.transaction_account_label),
                             selectedValue = accountId,
@@ -743,6 +1121,7 @@ private fun EditTransactionDialog(
                                 accountId = it
                                 invalid = false
                                 balanceError = null
+                                pendingAdjustmentChanges = null
                             },
                         )
                         if (transaction.kind == TransactionKind.EXPENSE) {
@@ -784,8 +1163,17 @@ private fun EditTransactionDialog(
                                     (transaction.kind == TransactionKind.EXPENSE && category.isBlank())
                                 ) {
                                     invalid = true
+                                    pendingAdjustmentChanges = null
                                 } else {
                                     val resolvedAccountId = accountId.trim()
+                                    val changes = buildList {
+                                        add(TransactionChange.Amount(parsedAmount))
+                                        add(TransactionChange.Account(resolvedAccountId))
+                                        if (transaction.kind == TransactionKind.EXPENSE) {
+                                            add(TransactionChange.Category(category.trim()))
+                                        }
+                                        add(TransactionChange.Note(note.trim()))
+                                    }
                                     val balanceCheck = validateTransactionUpdate(
                                         existing = transaction,
                                         newAccount = resolvedAccountId,
@@ -793,26 +1181,17 @@ private fun EditTransactionDialog(
                                         transactions = state.transactions.values,
                                         transfers = state.transfers.values,
                                     )
-                                    if (balanceCheck is BalanceCheckResult.Insufficient) {
-                                        val affectedAccount = if (transaction.kind == TransactionKind.EXPENSE) {
-                                            resolvedAccountId
-                                        } else {
-                                            transaction.account
-                                        }
+                                    val affectedAccount = balanceCheckAccount(transaction, resolvedAccountId)
+                                    val adjustment = state.balanceAdjustmentFor(affectedAccount, balanceCheck)
+                                    if (adjustment != null) {
                                         balanceError = resources.getString(
-                                            R.string.insufficient_balance_error,
-                                            accountDisplayName(resources, accounts, affectedAccount),
-                                            formatCurrencyText(resources, balanceCheck.availableBalance),
+                                            R.string.balance_shortfall_error,
+                                            accountDisplayName(resources, accounts, adjustment.account),
+                                            formatCurrencyText(resources, adjustment.amount),
                                         )
+                                        pendingAdjustmentChanges = changes
                                     } else {
-                                        val changes = buildList {
-                                            add(TransactionChange.Amount(parsedAmount))
-                                            add(TransactionChange.Account(resolvedAccountId))
-                                            if (transaction.kind == TransactionKind.EXPENSE) {
-                                                add(TransactionChange.Category(category.trim()))
-                                            }
-                                            add(TransactionChange.Note(note.trim()))
-                                        }
+                                        pendingAdjustmentChanges = null
                                         onSave(changes)
                                     }
                                 }
@@ -1485,6 +1864,7 @@ internal fun SettingsScreen(
     var categoryDaily by remember { mutableStateOf(true) }
     var editingCategoryId by remember { mutableStateOf<String?>(null) }
     var categoryError by remember { mutableStateOf(false) }
+    var categorySystemError by remember { mutableStateOf(false) }
     var allowanceError by remember { mutableStateOf(false) }
     var carryCapError by remember { mutableStateOf(false) }
     var fuelPriceError by remember { mutableStateOf(false) }
@@ -1512,6 +1892,7 @@ internal fun SettingsScreen(
         keywords = ""
         categoryDaily = true
         categoryError = false
+        categorySystemError = false
         sheetCategoryOpen = true
     }
 
@@ -1521,6 +1902,7 @@ internal fun SettingsScreen(
         keywords = category.keywords.joinToString(", ")
         categoryDaily = category.daily
         categoryError = false
+        categorySystemError = false
         sheetCategoryOpen = true
     }
 
@@ -1728,6 +2110,7 @@ internal fun SettingsScreen(
             if (!open) {
                 editingCategoryId = null
                 categoryError = false
+                categorySystemError = false
             }
         },
         title = stringResource(
@@ -1747,17 +2130,29 @@ internal fun SettingsScreen(
         ) {
             TextField(
                 value = categoryName,
-                onValueChange = { categoryName = it; categoryError = false },
+                onValueChange = {
+                    categoryName = it
+                    categoryError = false
+                    categorySystemError = false
+                },
                 modifier = Modifier.fillMaxWidth(),
                 label = stringResource(R.string.category_name_label),
                 singleLine = true,
                 enabled = !busy,
-                invalid = categoryError,
-                error = if (categoryError) stringResource(R.string.invalid_form) else null,
+                invalid = categoryError || categorySystemError,
+                error = when {
+                    categorySystemError -> stringResource(R.string.category_system_id_error)
+                    categoryError -> stringResource(R.string.invalid_form)
+                    else -> null
+                },
             )
             TextField(
                 value = keywords,
-                onValueChange = { keywords = it; categoryError = false },
+                onValueChange = {
+                    keywords = it
+                    categoryError = false
+                    categorySystemError = false
+                },
                 modifier = Modifier.fillMaxWidth(),
                 label = stringResource(R.string.category_keywords_label),
                 singleLine = true,
@@ -1770,7 +2165,11 @@ internal fun SettingsScreen(
             ) {
                 Checkbox(
                     checked = categoryDaily,
-                    onCheckedChange = { categoryDaily = it; categoryError = false },
+                    onCheckedChange = {
+                        categoryDaily = it
+                        categoryError = false
+                        categorySystemError = false
+                    },
                     enabled = !busy,
                 )
                 Text(
@@ -1795,6 +2194,7 @@ internal fun SettingsScreen(
                         sheetCategoryOpen = false
                         editingCategoryId = null
                         categoryError = false
+                        categorySystemError = false
                     },
                     enabled = !busy,
                 ) {
@@ -1808,8 +2208,12 @@ internal fun SettingsScreen(
                         val id = editingId
                             ?: name.lowercase(Locale.ROOT).replace(Regex("""[^a-z0-9]+"""), "-").trim('-')
                         val duplicateId = categories.any { it.id == id && it.id != editingId }
-                        if (name.isEmpty() || id.isEmpty() || terms.isEmpty() || duplicateId) {
+                        if (SystemCategories.isSystem(id)) {
+                            categorySystemError = true
+                            categoryError = false
+                        } else if (name.isEmpty() || id.isEmpty() || terms.isEmpty() || duplicateId) {
                             categoryError = true
+                            categorySystemError = false
                         } else {
                             onCategory(CategoryDefinition(id, name, terms, categoryDaily))
                             sheetCategoryOpen = false
@@ -1818,6 +2222,7 @@ internal fun SettingsScreen(
                             keywords = ""
                             categoryDaily = true
                             categoryError = false
+                            categorySystemError = false
                         }
                     },
                     variant = ButtonVariant.Primary,
@@ -1835,6 +2240,14 @@ internal fun SettingsScreen(
 }
 
 @Composable
+private fun systemCategoryName(categoryId: String): String? = when (categoryId) {
+    SystemCategories.OPENING_BALANCE -> stringResource(R.string.system_category_opening_balance)
+    SystemCategories.BALANCE_ADJUSTMENT -> stringResource(R.string.system_category_balance_adjustment)
+    SystemCategories.UNRECORDED_CASH -> stringResource(R.string.system_category_unrecorded_cash)
+    else -> null
+}
+
+@Composable
 private fun TransactionSummary(
     transaction: Transaction,
     modifier: Modifier = Modifier,
@@ -1843,10 +2256,11 @@ private fun TransactionSummary(
     accountName: String? = null,
 ) {
     val c = currentColors()
-    val category = if (transaction.kind == TransactionKind.INCOME) {
-        stringResource(R.string.income_title)
-    } else {
-        categoryName ?: transaction.category
+    val systemLabel = systemCategoryName(transaction.category)
+    val category = when {
+        systemLabel != null -> systemLabel
+        transaction.kind == TransactionKind.INCOME -> stringResource(R.string.income_title)
+        else -> categoryName ?: transaction.category
     }
     val account = accountName ?: transaction.account
     val formattedAmount = formatCurrency(transaction.amount)
@@ -2078,6 +2492,24 @@ private fun historyPreviewState(): MergedState {
         ),
         settings = mapOf("allowance.daily" to SettingValue.Amount(2_000_000L)),
     )
+}
+
+@Preview(name = "Onboarding terang", showBackground = true)
+@Preview(
+    name = "Onboarding gelap",
+    showBackground = true,
+    uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES,
+)
+@Preview(name = "Onboarding font besar", showBackground = true, fontScale = 1.5f)
+@Composable
+private fun OnboardingScreenPreview() {
+    RuviiaTheme {
+        OnboardingScreen(
+            busy = false,
+            onComplete = { _, _, _ -> },
+            onSkip = {},
+        )
+    }
 }
 
 @Preview(showBackground = true)

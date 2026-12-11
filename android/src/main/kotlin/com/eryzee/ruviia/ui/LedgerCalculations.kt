@@ -9,6 +9,7 @@ import com.eryzee.ruviia.core.DailyAllowance
 import com.eryzee.ruviia.core.FuelPrice
 import com.eryzee.ruviia.core.MergedState
 import com.eryzee.ruviia.core.SettingValue
+import com.eryzee.ruviia.core.SystemCategories
 import com.eryzee.ruviia.core.dailyAllowance
 import com.eryzee.ruviia.core.fuelPriceAt
 import java.time.Duration
@@ -54,7 +55,9 @@ internal fun MergedState.categoriesForUi(): List<Category> {
             Category(category.id, category.name, category.keywords, category.daily)
         },
     )
-    return categories.values.sortedBy(Category::name)
+    return categories.values
+        .filterNot { SystemCategories.isSystem(it.id) }
+        .sortedBy(Category::name)
 }
 
 internal fun MergedState.categoryDefinitions(): List<CategoryDefinition> {
@@ -62,7 +65,9 @@ internal fun MergedState.categoryDefinitions(): List<CategoryDefinition> {
         category.id to CategoryDefinition(category.id, category.name, category.keywords, category.daily)
     }.toMutableMap()
     defaults.putAll(categories)
-    return defaults.values.sortedBy(CategoryDefinition::name)
+    return defaults.values
+        .filterNot { SystemCategories.isSystem(it.id) }
+        .sortedBy(CategoryDefinition::name)
 }
 
 internal fun MergedState.dailyAllowanceFor(date: LocalDate): DailyAllowance =
