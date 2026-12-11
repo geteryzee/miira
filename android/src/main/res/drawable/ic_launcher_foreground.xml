@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Sumber: design/brand/svg/ruviia-beta-foreground.svg (ikon Kobalt fase v0.1.x) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="2000"
+    android:viewportHeight="2000">
+    <path
+        android:pathData="M775.84,1428.19L566.86,1428.19C566.86,1428.19 673.04,763.62 693.56,635.16C695.55,622.68 705.93,613.25 718.55,612.45C840.03,604.84 1433.14,567.64 1433.14,567.64L1305.66,744.58C1234.22,843.75 1176.23,954.74 1155.15,1052.99C1144.23,1103.92 1140.4,1150.26 1163.35,1183.31C1185.7,1215.49 1230.9,1225.86 1298.17,1226L1297.73,1432.36C1140.25,1432.02 1046.17,1376.36 993.85,1301.01C945.06,1230.76 930.24,1136.2 949.47,1029.48C962.5,957.24 991.35,878.25 1031.04,799.62L855.11,809.43L756.25,1428.19Z"
+        android:strokeWidth="38"
+        android:strokeColor="#FFF4F1EA"
+        android:strokeLineJoin="miter"
+        android:strokeMiterLimit="4" />
+    <path
+        android:fillColor="#FF1F3FD6"
+        android:pathData="M758.8,1411.2h34v34h-34zM549.9,1411.2h34v34h-34zM676.6,618.2h34v34h-34zM701.5,595.5h34v34h-34zM1416.1,550.6h34v34h-34zM1288.7,727.6h34v34h-34zM1138.2,1036h34v34h-34zM1146.3,1166.3h34v34h-34zM1281.2,1209h34v34h-34zM1280.7,1415.4h34v34h-34zM976.8,1284h34v34h-34zM932.5,1012.5h34v34h-34zM1014,782.6h34v34h-34zM838.1,792.4h34v34h-34zM739.3,1411.2h34v34h-34z"
+        android:strokeWidth="7"
+        android:strokeColor="#FFF4F1EA" />
+</vector>

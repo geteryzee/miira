@@ -4,6 +4,11 @@ Format mengacu pada [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/) 
 
 ## [Unreleased]
 
+### Ringkasan per modul
+
+- **android:**
+  - Ikon peluncur adaptif Kobalt (`design/brand/svg/ruviia-beta-*.svg` + `monochrome` Android 13+) untuk fase pra-1.0.
+
 ### Perubahan format data
 
 - Tidak ada.
