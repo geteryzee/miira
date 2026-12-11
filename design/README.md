@@ -6,6 +6,7 @@ Sumber kebenaran visual ruviia untuk Android dan web (`docs/ARCHITECTURE.md` §7
 
 - `tokens.json`: token warna (terang/gelap), tipografi/font, spasi, radius,
   elevasi/shadow, ukuran interaksi, dan motion.
+- `brand/`: logo, ikon rilis/beta, splash, dan aturan pakainya (lihat `brand/README.md`).
 - `generator/`: skrip pembuat `Tokens.kt` (Compose/Android) dan `web/src/styles/tokens.css` (web).
 
 Rujukan: `docs/ARCHITECTURE.md` §7, `docs/PRD.md` §9, dan `docs/UI-PORTING.md` §2.
